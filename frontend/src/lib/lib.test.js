@@ -2,7 +2,7 @@ import { parseSpokenNumber } from './speech.js';
 import { describe, expect, it } from 'vitest';
 import { addDays, daysBetween, daysInMonth, formatDate, minutesOfDay, nowIn, shiftMonth } from './dates.js';
 import { fromMgdl, statusOf, toMgdl, validateReading } from './glucose.js';
-import { daySlots, openChecks, planCalendar, suggestContext } from './plan.js';
+import { daySlots, freeMeals, planCalendar, suggestMeal, suggestSlot } from './plan.js';
 
 describe('dates', () => {
   it('reads the clock in the patient’s time zone', () => {
@@ -63,53 +63,70 @@ describe('readings', () => {
   });
 
   const now = { date: '2025-06-15', time: '10:00' };
-  const valid = { value: '110', date: '2025-06-15', time: '09:00', notes: '' };
+  const valid = { value: '110', date: '2025-06-15', time: '09:00', slot: 'morning', notes: '' };
+  const RANGE = 'Value must be between 40 and 600 mg/dl.';
   it.each([
-    [{}, 'mg/dL', []],
-    [{ value: '' }, 'mg/dL', ['value']],
-    [{ value: '19' }, 'mg/dL', ['value']],
-    [{ value: '601' }, 'mg/dL', ['value']],
-    [{ value: '99.5' }, 'mg/dL', ['value']],
-    [{ value: '5.6' }, 'mmol/L', []],
-    [{ value: '110' }, 'mmol/L', ['value']], // mg/dL typed by mistake
-    [{ date: '2025-06-16' }, 'mg/dL', ['date']],
-    [{ time: '10:01' }, 'mg/dL', ['time']],
-    [{ date: '2025-06-14', time: '23:00' }, 'mg/dL', []],
-  ])('validates %j in %s', (changes, unit, fields) => {
-    expect(Object.keys(validateReading({ ...valid, ...changes }, now, unit))).toEqual(fields);
+    [{}, 'mg/dL', {}],
+    [{ value: ' ' }, 'mg/dL', { value: 'Please enter a glucose value.' }],
+    [{ value: '39' }, 'mg/dL', { value: RANGE }],
+    [{ value: '40' }, 'mg/dL', {}],
+    [{ value: '600' }, 'mg/dL', {}],
+    [{ value: '601' }, 'mg/dL', { value: RANGE }],
+    [{ value: '99.5' }, 'mg/dL', { value: RANGE }],
+    [{ value: '5.6' }, 'mmol/L', {}],
+    [{ value: '110' }, 'mmol/L', { value: 'Value must be between 2.2 and 33.3 mmol/L.' }], // mg/dL typed by mistake
+    [{ date: '2025-06-16' }, 'mg/dL', { date: 'Date cannot be in the future.' }],
+    [{ time: '10:01' }, 'mg/dL', { time: 'Time cannot be in the future.' }],
+    [{ date: '2025-06-14', time: '23:00' }, 'mg/dL', {}],
+    [{ slot: null }, 'mg/dL', { slot: 'Choose when the reading was taken.' }],
+  ])('validates %j in %s', (changes, unit, errors) => {
+    expect(validateReading({ ...valid, ...changes }, now, unit)).toEqual(errors);
+  });
+
+  it('allows one reading per slot and four per day', () => {
+    const others = [{ slot: 'after_lunch' }, { slot: 'after_breakfast' }, { slot: 'after_dinner' }];
+    const check = (slot, readings) => validateReading({ ...valid, slot }, now, 'mg/dL', { others: readings });
+    expect(check('morning', others)).toEqual({});
+    expect(check('after_lunch', others)).toEqual({ slot: 'You already have an After lunch reading for this date.' });
+    expect(check('morning', [{ slot: 'morning' }])).toEqual({ slot: 'You already have a Morning (fasting) reading for this date.' });
+    expect(check('morning', [...others, { slot: 'morning' }])).toEqual({ date: 'You can add only 4 readings per day.' });
   });
 });
 
 describe('daily plan', () => {
   const plan = [
-    { time: '07:00', context: 'fasting' },
-    { time: '13:00', context: 'before_meal' },
-    { time: '22:00', context: 'bedtime' },
+    { time: '07:00', slot: 'morning' },
+    { time: '13:40', slot: 'after_lunch' },
+    { time: '21:00', slot: 'after_dinner' },
   ];
-  const reading = (time, context) => ({ id: time, time, context });
+  const ALL = ['morning', 'after_breakfast', 'after_lunch', 'after_dinner'];
 
-  it('ticks off a check of the same kind, whatever the time', () => {
-    expect(openChecks([reading('09:45', 'fasting')], plan).map((check) => check.time)).toEqual(['13:00', '22:00']);
+  it('always shows the four slots in order, with the reading or the planned time', () => {
+    const reading = { id: 'r', time: '09:45', slot: 'morning' };
+    expect(daySlots([reading], plan)).toEqual([
+      { slot: 'morning', reading, time: '07:00' },
+      { slot: 'after_breakfast', reading: undefined, time: undefined },
+      { slot: 'after_lunch', reading: undefined, time: '13:40' },
+      { slot: 'after_dinner', reading: undefined, time: '21:00' },
+    ]);
   });
 
-  it('otherwise ticks off a check close in time, but not a distant one', () => {
-    expect(openChecks([reading('13:30', 'other')], plan).map((check) => check.time)).toEqual(['07:00', '22:00']);
-    expect(openChecks([reading('17:00', 'other')], plan)).toHaveLength(3);
+  it('suggests a slot from the plan first, then from the clock, and never a taken one', () => {
+    expect(suggestSlot('12:30', plan)).toBe('after_lunch');
+    expect(['08:00', '10:30', '15:00', '22:00'].map((time) => suggestSlot(time, []))).toEqual(ALL);
+    expect(suggestSlot('08:00', plan, ['morning'])).toBe('after_breakfast');
+    expect(suggestSlot('22:00', plan, ['after_dinner'])).toBe('after_lunch');
+    expect(suggestSlot('22:00', plan, ALL)).toBe('after_dinner');
   });
 
-  it('always fills exactly four places, in time order', () => {
-    expect(daySlots([], []).map((slot) => slot.kind)).toEqual(['free', 'free', 'free', 'free']);
-    expect(daySlots([reading('10:00', 'other')], plan).map((slot) => slot.time)).toEqual(['07:00', '10:00', '13:00', '22:00']);
-    const extra = ['01:00', '02:00', '03:00'].map((time) => reading(time, 'other'));
-    expect(daySlots(extra, plan).map((slot) => slot.time)).toEqual(['01:00', '02:00', '03:00', '22:00']);
-    const full = ['01:00', '02:00', '03:00', '04:00'].map((time) => reading(time, 'other'));
-    expect(daySlots(full, plan).every((slot) => slot.kind === 'reading')).toBe(true);
-  });
-
-  it('suggests a moment from the plan first, then from the clock', () => {
-    expect(suggestContext('13:40', plan)).toBe('before_meal');
-    expect(suggestContext('08:00', [])).toBe('fasting');
-    expect(suggestContext('23:00', [])).toBe('bedtime');
+  it('offers only meals whose readings before and after are both free', () => {
+    const labels = (...slots) => freeMeals(slots.map((slot) => ({ slot }))).map((meal) => meal.label);
+    expect(labels()).toEqual(['Breakfast', 'Lunch', 'Dinner']);
+    expect(labels('morning')).toEqual(['Lunch', 'Dinner']);
+    expect(labels('after_breakfast')).toEqual(['Dinner']);
+    expect(labels('morning', 'after_lunch')).toEqual([]);
+    expect(suggestMeal('08:00', freeMeals([{ slot: 'morning' }]))).toBe('after_breakfast');
+    expect(suggestMeal('12:00', [])).toBeUndefined();
   });
 
   it('writes a daily calendar alert for each check', () => {
@@ -117,7 +134,7 @@ describe('daily plan', () => {
     expect(file.match(/BEGIN:VEVENT/g)).toHaveLength(3);
     expect(file).toContain('DTSTART:20250615T070000\r\n');
     expect(file).toContain('RRULE:FREQ=DAILY\r\n');
-    expect(file).toContain('SUMMARY:Glucose check: Fasting\r\n');
+    expect(file).toContain('SUMMARY:Glucose check: Morning (fasting)\r\n');
   });
 });
 

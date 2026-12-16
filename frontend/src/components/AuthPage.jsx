@@ -5,9 +5,9 @@ import { DayRibbon } from './DayRibbon.jsx';
 
 const EXAMPLE = [
   { id: 1, time: '07:05', value: 96 },
-  { id: 2, time: '12:40', value: 118 },
-  { id: 3, time: '15:10', value: 192 },
-  { id: 4, time: '22:20', value: 134 },
+  { id: 2, time: '09:20', value: 170 },
+  { id: 3, time: '14:50', value: 142 },
+  { id: 4, time: '21:10', value: 128 },
 ];
 
 export function AuthPage({ title, intro, children, footer }) {
@@ -26,7 +26,7 @@ export function AuthPage({ title, intro, children, footer }) {
           <DayRibbon readings={EXAMPLE} low={70} high={180} unit="mg/dL" />
           <p className="lesson">
             <Lightbulb aria-hidden="true" />
-            Up 74 mg/dL since your check before the meal at {formatTime('12:40')}.
+            Up 74 mg/dL since your morning reading at {formatTime('07:05')}.
           </p>
           <figcaption>An example day, and what one strip taught</figcaption>
         </figure>

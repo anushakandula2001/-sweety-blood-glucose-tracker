@@ -19,8 +19,8 @@
 .slots { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
 .slot { min-height: 108px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunken); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; justify-items: start; gap: 4px; }
 .slot > * { grid-column: 1 / -1; }
-.slot .context-label { color: var(--ink); font-weight: 500; gap: 7px; }
-.slot .context-label svg { color: var(--brand); }
+.slot .slot-label { color: var(--ink); font-weight: 500; gap: 7px; }
+.slot .slot-label svg { color: var(--brand); }
 .slot .icon-button { grid-area: 2 / 2; margin: -6px -8px; }
 .slot-value { grid-area: 2 / 1; font-size: 1.375rem; font-weight: 600; line-height: 1.3; letter-spacing: -0.02em; white-space: nowrap; }
 .slot-foot { width: 100%; display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
@@ -86,7 +86,7 @@
 .history-calendar .status-tag { grid-area: 1 / 2; }
 .history-calendar .reading-actions { grid-area: 1 / 3; margin-right: -10px; }
 .history-calendar .reading-time { grid-area: 2 / 1; }
-.history-calendar .context-label { grid-area: 2 / 2 / 3 / 4; justify-self: end; }
+.history-calendar .slot-label { grid-area: 2 / 2 / 3 / 4; justify-self: end; }
 .history-calendar .reading-notes { grid-area: 3 / 1 / 4 / 4; }
 .day-group { grid-template-columns: minmax(150px, 200px) minmax(0, 1fr); gap: 8px 20px; }
 .day-group h2 { align-self: start; padding-top: 5px; font-size: 0.9375rem; }
@@ -104,7 +104,7 @@
 .moments-row { grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); column-gap: 28px; }
 .moments { list-style: none; display: grid; gap: 14px; }
 .moments li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
-.moments .context-label { color: var(--ink); font-weight: 600; }
+.moments .slot-label { color: var(--ink); font-weight: 600; }
 .moment-value { font-size: 1.0625rem; font-weight: 600; }
 .moment-track { position: relative; grid-column: 1 / -1; height: 16px; border-radius: 5px; background: var(--sunken); }
 .moment-track > span { position: absolute; }
@@ -132,7 +132,7 @@
 .settings { columns: 2 380px; column-gap: 16px; }
 .settings > .card { break-inside: avoid; margin-bottom: 16px; }
 .plan-rows { list-style: none; display: grid; gap: 8px; }
-.plan-rows li { display: grid; grid-template-columns: 132px minmax(0, 1fr) var(--control); gap: 8px; align-items: center; }
+.plan-rows li { display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem; gap: 8px; align-items: center; }
 .welcome { max-width: 560px; margin: auto; padding: 28px 16px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .welcome h1 { margin-top: 10px; }
 .welcome .card { margin-block: 6px; }
@@ -181,9 +181,6 @@
   .today, .experiments, .insight-tiles, .insight-details, .history-calendar, .report-tables, .share-tools, .visit-pair { gap: 12px; }
   .insight-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .insight-tiles > :last-child { grid-column: 1 / -1; }
-  .plan-rows li { grid-template-columns: 128px minmax(0, 1fr) 32px; gap: 6px; }
-  .plan-rows input, .plan-rows select { padding-inline: 8px 4px; }
-  .plan-rows .icon-button { width: 32px; }
   .calendar-days button { min-height: 56px; }
   [data-text='largest'] .slot-value .unit { display: block; }
 }

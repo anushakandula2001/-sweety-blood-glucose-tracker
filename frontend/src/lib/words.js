@@ -1,5 +1,5 @@
 import { formatTime } from './dates.js';
-import { contextLabel } from './glucose.js';
+import { slotLabel } from './glucose.js';
 
 export const MOMENTS = [
   { value: 'morning', label: 'Morning' },
@@ -13,13 +13,12 @@ export const momentLabel = (value) => MOMENTS.find((moment) => moment.value === 
 // short, factual, about the patient's own numbers, and never advice on treatment.
 
 const READING_OF = {
-  fasting: ['fasting reading', 'fasting readings'],
-  before_meal: ['reading before a meal', 'readings before a meal'],
-  after_meal: ['reading after a meal', 'readings after a meal'],
-  bedtime: ['bedtime reading', 'bedtime readings'],
-  other: ['reading of this kind', 'readings of this kind'],
+  morning: ['morning reading', 'morning readings'],
+  after_breakfast: ['reading after breakfast', 'readings after breakfast'],
+  after_lunch: ['reading after lunch', 'readings after lunch'],
+  after_dinner: ['reading after dinner', 'readings after dinner'],
 };
-const readingsOf = (context, count = 2) => READING_OF[context][count === 1 ? 0 : 1];
+const readingsOf = (slot, count = 2) => READING_OF[slot][count === 1 ? 0 : 1];
 const upDown = (change) => (change > 0 ? 'higher' : 'lower');
 // Home meters vary, so smaller changes than this are not worth a claim.
 const SMALL = 10;
@@ -28,17 +27,17 @@ const SMALL = 10;
 export function lessonText(lesson, { show, unit }) {
   switch (lesson?.type) {
     case 'meal': {
-      const since = `since your check before the meal at ${formatTime(lesson.time)}`;
+      const since = `since your morning reading at ${formatTime(lesson.time)}`;
       if (Math.abs(lesson.change) < SMALL) return `Almost no change ${since}.`;
       return `${lesson.change > 0 ? 'Up' : 'Down'} ${show(Math.abs(lesson.change))} ${unit} ${since}.`;
     }
     case 'usual': {
       const usual = `${show(lesson.usual)} ${unit}`;
-      if (Math.abs(lesson.difference) < SMALL) return `Close to your usual ${readingsOf(lesson.context, 1)}, which is ${usual}.`;
-      return `${show(Math.abs(lesson.difference))} ${unit} ${upDown(lesson.difference)} than your usual ${readingsOf(lesson.context, 1)}, which is ${usual}.`;
+      if (Math.abs(lesson.difference) < SMALL) return `Close to your usual ${readingsOf(lesson.slot, 1)}, which is ${usual}.`;
+      return `${show(Math.abs(lesson.difference))} ${unit} ${upDown(lesson.difference)} than your usual ${readingsOf(lesson.slot, 1)}, which is ${usual}.`;
     }
     case 'learning':
-      return `${lesson.needed} more ${readingsOf(lesson.context, lesson.needed)} and Sweety can tell you what is usual for you.`;
+      return `${lesson.needed} more ${readingsOf(lesson.slot, lesson.needed)} and Sweety can tell you what is usual for you.`;
     default:
       return null;
   }
@@ -57,17 +56,17 @@ const tagOf = (value) => TAGS.find((tag) => tag.value === value);
 /** Tags and notes of a reading as one line. */
 export const detailsOf = ({ tags = [], notes }) => [tags.map((tag) => tagOf(tag).label).join(', '), notes].filter(Boolean).join('. ');
 
-export const habitText = ({ tag, context, difference, count, others }, { show, unit }) =>
-  `${tagOf(tag).phrase}, ${readingsOf(context)} average ${show(Math.abs(difference))} ${unit} ${upDown(difference)} (${count} readings against ${others} others).`;
+export const habitText = ({ tag, slot, difference, count, others }, { show, unit }) =>
+  `${tagOf(tag).phrase}, ${readingsOf(slot)} average ${show(Math.abs(difference))} ${unit} ${upDown(difference)} (${count} readings against ${others} others).`;
 
-export function patternText({ type, context, matching, count, difference }, { show, unit }) {
+export function patternText({ type, slot, matching, count, difference }, { show, unit }) {
   switch (type) {
     case 'repeated_low':
-      return `${contextLabel(context)}: ${matching} of ${count} readings were below target.`;
+      return `${slotLabel(slot)}: ${matching} of ${count} readings were below target.`;
     case 'often_high':
-      return `${contextLabel(context)}: ${matching} of ${count} readings were above target.`;
-    case 'meal_rise':
-      return `Readings after a meal average ${show(difference)} ${unit} higher than those before a meal.`;
+      return `${slotLabel(slot)}: ${matching} of ${count} readings were above target.`;
+    case 'breakfast_rise':
+      return `Readings after breakfast average ${show(difference)} ${unit} higher than morning readings.`;
     default:
       return `Most readings, ${matching} of ${count}, were in the target range.`;
   }
@@ -87,8 +86,8 @@ export function conclusionText({ conditionA, conditionB, a, b, conclusion }, glu
 }
 
 /** Ends the sentence "Your next strip could teach you most …". */
-export const gapText = (context) =>
-  ({ fasting: 'before breakfast', before_meal: 'before a meal', after_meal: 'two hours after a meal', bedtime: 'at bedtime' })[context];
+export const gapText = (slot) =>
+  ({ morning: 'before breakfast', after_breakfast: 'two hours after breakfast', after_lunch: 'two hours after lunch', after_dinner: 'two hours after dinner' })[slot];
 
 export function untilText(minutes) {
   if (minutes <= 0) return 'now';

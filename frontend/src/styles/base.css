@@ -130,7 +130,7 @@ form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .card form > .button { justify-self: start; }
 .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; align-content: start; }
 .field label, legend { font-weight: 500; font-size: 0.9375rem; }
-.field input, .field select, .field textarea, .plan-rows input, .plan-rows select { width: 100%; min-height: var(--control); padding: 6px 10px; border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--surface); transition: border-color 0.15s; }
+.field input, .field select, .field textarea, .plan-rows input { width: 100%; min-height: var(--control); padding: 6px 10px; border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--surface); transition: border-color 0.15s; }
 .field input:hover, .field select:hover, .field textarea:hover { border-color: var(--brand); }
 .field textarea { resize: vertical; }
 ::placeholder { color: var(--muted); opacity: 1; }
@@ -154,6 +154,7 @@ legend + .field-hint { margin-top: 2px; }
 /* One choice as a row of tiles: the icon above its name. */
 .choice-tiles .choice-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.9rem, 1fr)); }
 .choice-tiles label > span { width: 100%; height: 100%; min-height: 68px; padding: 8px 3px; flex-direction: column; justify-content: center; gap: 5px; font-size: 0.8125rem; line-height: 1.2; text-align: center; }
+.choice-tiles small { margin-top: -3px; font-size: 0.75rem; color: var(--muted); }
 .choice-tiles svg { width: 19px; height: 19px; color: var(--brand); stroke-width: 1.75; }
 /* Any number of short choices, in even columns. */
 .choice-grid .choice-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }

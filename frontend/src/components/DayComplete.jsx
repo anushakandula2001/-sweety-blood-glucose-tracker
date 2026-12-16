@@ -2,7 +2,7 @@ import { CalendarPlus, Pencil } from 'lucide-react';
 import { useEditor } from '../context/editor.js';
 import { useGlucose } from '../hooks/useGlucose.js';
 import { formatDate, formatTime } from '../lib/dates.js';
-import { contextLabel, MAX_PER_DAY } from '../lib/glucose.js';
+import { slotLabel, MAX_PER_DAY } from '../lib/glucose.js';
 import { DayDrops } from './DayDrops.jsx';
 import { Dialog } from './Dialog.jsx';
 import { StatusTag } from './Status.jsx';
@@ -28,14 +28,14 @@ export function DayComplete({ date, isToday, readings, onOtherDay, onClose }) {
             <p>
               <strong>{show(reading.value)}</strong> <span className="unit">{unit}</span>
               <span className="field-hint">
-                {formatTime(reading.time)}, {contextLabel(reading.context).toLowerCase()}
+                {slotLabel(reading.slot)}, {formatTime(reading.time)}
               </span>
             </p>
             <StatusTag status={statusOf(reading.value)} />
             <button
               type="button"
               className="icon-button"
-              aria-label={`Edit the ${formatTime(reading.time)} reading`}
+              aria-label={`Edit the ${slotLabel(reading.slot)} reading`}
               onClick={() => (reading.waiting ? editWaiting(reading.waiting) : edit(reading))}
             >
               <Pencil aria-hidden="true" />

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +12,9 @@ const USER = {
   unit: 'mg/dL', targetLow: 70, targetHigh: 180, plan: [],
 };
 const today = nowIn(USER.timezone).date;
-const sample = (id, value, time) => ({ id, value, time, date: today, context: 'fasting', notes: null, tags: [] });
+const SLOTS = ['morning', 'after_breakfast', 'after_lunch', 'after_dinner'];
+const sample = (id, value, time, slot = 'morning') => ({ id, value, time, date: today, slot, notes: null, tags: [] });
+const fullDay = () => SLOTS.map((slot, index) => sample(slot, 100, `00:0${index}`, slot));
 
 function figuresOf(readings) {
   const values = readings.map((reading) => reading.value);
@@ -35,7 +37,7 @@ const reportOf = (type, readings) => ({
 const insightsOf = (readings, changes) => ({
   insights: {
     days: 7, from: addDays(today, -6), to: today, summary: figuresOf(readings), previous: { summary: figuresOf([]) },
-    daily: daysOf(readings), byContext: [], patterns: [], habits: [], estimatedA1c: null, streak: 0, ...changes,
+    daily: daysOf(readings), bySlot: [], patterns: [], habits: [], estimatedA1c: null, streak: 0, ...changes,
   },
 });
 /** Everything the Today page loads. `readings` may grow during a test. */
@@ -124,20 +126,24 @@ describe('today', () => {
       ...todayRoutes(saved),
       'POST /readings': (body) => {
         saved.push({ ...body, id: 'r1' });
-        return { reading: saved[0], lesson: { type: 'usual', context: 'after_meal', usual: 150, difference: -27, count: 8 } };
+        return { reading: saved[0], lesson: { type: 'usual', slot: 'after_lunch', usual: 150, difference: -27, count: 8 } };
       },
     });
     await user.click(await screen.findByRole('button', { name: 'Add your first reading today' }));
     await save(user);
-    expect(screen.getByText(/Enter a whole number from 20 to 600/)).toBeInTheDocument();
+    expect(screen.getByText('Please enter a glucose value.')).toBeInTheDocument();
+    await typeValue(user, '20');
+    await save(user);
+    expect(screen.getByText('Value must be between 40 and 600 mg/dl.')).toBeInTheDocument();
+    await user.clear(screen.getByLabelText(/^Number on your meter/));
 
     await typeValue(user, '123');
-    await user.click(screen.getByRole('radio', { name: 'After a meal' }));
+    await user.click(screen.getByRole('radio', { name: 'After lunch' }));
     await save(user);
-    expect(await screen.findByText('27 mg/dL lower than your usual reading after a meal, which is 150 mg/dL.')).toBeInTheDocument();
+    expect(await screen.findByText('27 mg/dL lower than your usual reading after lunch, which is 150 mg/dL.')).toBeInTheDocument();
     await done(user);
     expect(await screen.findByRole('heading', { name: '1 of 4 recorded' })).toBeInTheDocument();
-    expect(saved[0]).toMatchObject({ value: 123, date: today, context: 'after_meal' });
+    expect(saved[0]).toMatchObject({ value: 123, date: today, slot: 'after_lunch' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -168,14 +174,15 @@ describe('today', () => {
   });
 
   it('turns the daily plan into places to fill', async () => {
-    const plan = [{ time: '00:00', context: 'fasting' }, { time: '23:59', context: 'bedtime' }];
+    const plan = [{ time: '00:00', slot: 'morning' }, { time: '23:59', slot: 'after_dinner' }];
     const { user } = start('/', todayRoutes([], { ...USER, plan }));
-    await user.click(await screen.findByRole('button', { name: /Bedtime.*Record/ }));
-    expect(screen.getByRole('radio', { name: 'Bedtime' })).toBeChecked();
+    await user.click(await screen.findByRole('button', { name: /After dinner.*around.*Record/ }));
+    expect(screen.getByRole('radio', { name: 'After dinner' })).toBeChecked();
+    expect(screen.getAllByRole('radio').map((radio) => radio.value)).toEqual(SLOTS);
   });
 
   it('offers no fifth reading', async () => {
-    start('/', todayRoutes(['01', '02', '03', '04'].map((n) => sample(n, 100, `00:${n}`))));
+    start('/', todayRoutes(fullDay()));
     expect(await screen.findByText('All 4 readings recorded today')).toBeInTheDocument();
     const main = screen.getByRole('main');
     expect(within(main).queryByRole('button', { name: /Add|Record/ })).not.toBeInTheDocument();
@@ -183,7 +190,7 @@ describe('today', () => {
 
   it('explains a full day instead of showing a form that cannot be saved', async () => {
     const yesterday = addDays(today, -1);
-    const full = ['01', '02', '03', '04'].map((n) => sample(n, 100, `00:${n}`));
+    const full = fullDay();
     const { user, fetch } = start('/', { ...todayRoutes(full), [`GET /reports/daily?date=${yesterday}`]: { report: { ...reportOf('daily', full).report, from: yesterday, to: yesterday } } });
     await screen.findByText('All 4 readings recorded today');
     await user.click(screen.getAllByRole('button', { name: 'Add reading' })[0]);
@@ -197,20 +204,65 @@ describe('today', () => {
     expect(await screen.findByText(/already has 4 readings, the most for one day/)).toBeInTheDocument();
     await typeValue(user, '120');
     await save(user);
-    expect(screen.getByText('You already have 4 readings for this day.')).toBeInTheDocument();
+    expect(screen.getByText('You can add only 4 readings per day.')).toBeInTheDocument();
     expect(fetch.mock.calls.some(([, { method }]) => method === 'POST')).toBe(false);
   });
 
   it('says which of the four readings this is', async () => {
-    const { user } = start('/', todayRoutes([sample('a', 100, '00:01'), sample('b', 110, '00:02')]));
+    const { user } = start('/', todayRoutes([sample('a', 100, '00:01'), sample('b', 110, '00:02', 'after_lunch')]));
     await user.click((await screen.findAllByRole('button', { name: 'Add reading' }))[0]);
     expect(await screen.findByText('Reading 3 of 4 today')).toBeInTheDocument();
+  });
+
+  it('allows one reading per slot, and says so before anything is sent', async () => {
+    const { user, fetch } = start('/', todayRoutes([sample('a', 100, '00:01', 'after_lunch')]));
+    await user.click((await screen.findAllByRole('button', { name: 'Add reading' }))[0]);
+    expect(await screen.findByRole('radio', { name: /After lunch.*Recorded/ })).not.toBeChecked(); // a taken slot is never suggested
+    await typeValue(user, '120');
+    await user.click(screen.getByRole('radio', { name: /After lunch/ }));
+    const message = 'You already have an After lunch reading for this date.';
+    expect(screen.getByText(message)).toBeInTheDocument();
+    await save(user);
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(fetch.mock.calls.some(([, { method }]) => method === 'POST')).toBe(false);
+    await user.click(screen.getByRole('radio', { name: 'Morning (fasting)' }));
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+  });
+
+  it('refuses a date in the future', async () => {
+    const { user, fetch } = start('/', todayRoutes([]));
+    await user.click(await screen.findByRole('button', { name: 'Add your first reading today' }));
+    await typeValue(user, '120');
+    await user.click(screen.getByRole('button', { name: 'Change time' }));
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: addDays(today, 1) } });
+    await save(user);
+    expect(screen.getByText('Date cannot be in the future.')).toBeInTheDocument();
+    expect(fetch.mock.calls.some(([, { method }]) => method === 'POST')).toBe(false);
+  });
+
+  it('changes a reading without counting it against itself', async () => {
+    const saved = [];
+    const { user } = start('/', {
+      ...todayRoutes(fullDay()),
+      'PUT /readings/after_lunch': (body) => {
+        saved.push(body);
+        return { reading: { ...body, id: 'after_lunch' }, lesson: null };
+      },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Edit the After lunch reading' }));
+    const value = screen.getByLabelText(/^Number on your meter/);
+    expect(value).toHaveValue('100');
+    await user.clear(value);
+    await user.type(value, '142');
+    await save(user);
+    expect(await screen.findByRole('heading', { name: 'Reading saved' })).toBeInTheDocument();
+    expect(saved[0]).toMatchObject({ value: 142, date: today, slot: 'after_lunch' });
   });
 });
 
 describe('history', () => {
   it('keeps the form open and explains when the day is already full', async () => {
-    const message = 'You already have 4 readings for this day.';
+    const message = 'You can add only 4 readings per day.';
     const { user } = start('/history?view=list', {
       'GET /auth/me': { user: USER },
       'GET /readings': { readings: [], page: 1, total: 0, totalPages: 1 },
@@ -248,20 +300,26 @@ describe('history', () => {
 
 describe('reports', () => {
   it('shows the figures and switches between report types', async () => {
-    const readings = [sample('a', 100, '00:01'), sample('b', 150, '00:02')];
+    const readings = [sample('a', 100, '00:01'), sample('b', 150, '00:02', 'after_lunch')];
     const { user } = start('/reports', {
       'GET /auth/me': { user: USER },
       'GET /reports/daily': reportOf('daily', readings),
-      'GET /reports/previous-month': reportOf('previous-month', []),
+      [`GET /reports/daily?date=${addDays(today, -1)}`]: reportOf('daily', readings),
+      [`GET /reports/monthly?date=${addDays(today, -1)}`]: reportOf('monthly', []),
     });
     const summary = await screen.findByRole('region', { name: 'Summary' });
     expect(within(summary).getByText('Average').nextElementSibling).toHaveTextContent('125 mg/dL');
     expect(within(summary).getByText('Lowest').nextElementSibling).toHaveTextContent('100 mg/dL');
     expect(within(summary).getByText('Highest').nextElementSibling).toHaveTextContent('150 mg/dL');
 
-    await user.click(screen.getByRole('link', { name: 'Previous month' }));
+    const table = screen.getByRole('region', { name: /^Every reading/ });
+    expect(within(table).getByText('After lunch')).toBeInTheDocument();
+
+    // The selected date stays when the type changes.
+    fireEvent.change(screen.getByLabelText('Selected date'), { target: { value: addDays(today, -1) } });
+    await user.click(screen.getByRole('link', { name: 'Monthly' }));
     expect(await screen.findByText('No readings were recorded in this period.')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Day')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Selected date')).toHaveValue(addDays(today, -1));
   });
 });
 
@@ -272,13 +330,13 @@ describe('insights', () => {
       'GET /auth/me': { user: USER },
       'GET /insights?days=7': insightsOf(readings, {
         previous: { summary: figuresOf([sample('b', 150, '00:01')]) },
-        patterns: [{ type: 'repeated_low', context: 'fasting', matching: 3, count: 6 }],
-        habits: [{ context: 'after_meal', tag: 'active', difference: -32, count: 5, others: 9 }],
+        patterns: [{ type: 'repeated_low', slot: 'morning', matching: 3, count: 6 }],
+        habits: [{ slot: 'after_dinner', tag: 'active', difference: -32, count: 5, others: 9 }],
       }),
     });
     expect(await screen.findByText('30 lower than the period before')).toBeInTheDocument();
-    expect(screen.getByText(/Fasting: 3 of 6 readings were below target. Worth raising with your care team/)).toBeInTheDocument();
-    expect(screen.getByText(/After being active, readings after a meal average 32 mg\/dL lower/)).toBeInTheDocument();
+    expect(screen.getByText(/Morning \(fasting\): 3 of 6 readings were below target. Worth raising with your care team/)).toBeInTheDocument();
+    expect(screen.getByText(/After being active, readings after dinner average 32 mg\/dL lower/)).toBeInTheDocument();
     expect(screen.getByText(/Needs at least 30 readings/)).toBeInTheDocument();
   });
 });
@@ -331,11 +389,11 @@ describe('without a connection', () => {
     expect(screen.getByRole('heading', { name: '1 of 4 recorded' })).toBeInTheDocument();
   });
 
-  const waiting = { clientId: '7d0f1b1e-6f0c-4c59-9c39-0a7c8a7b7f11', value: 140, date: today, time: '00:00', context: 'fasting', notes: null, tags: [] };
+  const waiting = { clientId: '7d0f1b1e-6f0c-4c59-9c39-0a7c8a7b7f11', value: 140, date: today, time: '00:00', slot: 'morning', notes: null, tags: [] };
 
   it('shows a refused reading instead of losing it', async () => {
     outbox.add(USER.id, waiting);
-    const message = 'You already have 4 readings for this day.';
+    const message = 'You can add only 4 readings per day.';
     const { user } = start('/', { ...todayRoutes([]), 'POST /readings': failure(409, 'DAILY_LIMIT_REACHED', message, { date: message }) });
     expect(await screen.findByText(new RegExp(`could not be saved to your account. ${message}`))).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove' }));
@@ -379,15 +437,15 @@ describe('experiments', () => {
   it('does not start a try without room for both checks', async () => {
     start('/experiments', {
       'GET /auth/me': { user: USER },
-      'GET /reports/daily': reportOf('daily', ['1', '2', '3', '4'].map((id) => sample(id, 100, '00:00'))),
+      'GET /reports/daily': reportOf('daily', [sample('a', 100, '00:00', 'after_breakfast'), sample('b', 100, '00:00', 'after_lunch')]),
       'GET /experiments': { experiments: [experiment] },
     });
-    expect(await screen.findByText(/Today has none left/)).toBeInTheDocument();
+    expect(await screen.findByText(/Today has no meal left with both free/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Start/ })).not.toBeInTheDocument();
   });
 
   it('brings the second check to Today when it is due', async () => {
-    const before = { id: 'b', value: 110, ...addMinutes(nowIn(USER.timezone), -125) };
+    const before = { id: 'b', value: 110, slot: 'after_breakfast', ...addMinutes(nowIn(USER.timezone), -125) };
     const trial = { id: 't1', condition: 'b', before, after: null, state: 'waiting' };
     const sent = [];
     const { user } = start('/', {
@@ -403,7 +461,7 @@ describe('experiments', () => {
     await user.type(screen.getByLabelText(/^Number on your meter/), '142');
     await user.click(screen.getByRole('button', { name: 'Save reading' }));
     expect(await screen.findByText('Walk: up 32 mg/dL on this try.')).toBeInTheDocument();
-    expect(sent[0]).toMatchObject({ value: 142, context: 'after_meal' });
+    expect(sent[0]).toMatchObject({ value: 142, slot: 'after_lunch' });
   });
 });
 
@@ -420,7 +478,7 @@ describe('a shared page', () => {
           shared: {
             kind: 'doctor', expiresAt: '2030-01-01T00:00:00Z', ...reportOf('range', [sample('a', 101, '00:01')]),
             patient: { fullName: 'Asha Rao', unit: 'mmol/L', targetLow: 70, targetHigh: 180 },
-            questions: [{ id: 'q', text: 'Is my target right?' }], patterns: [], habits: [], experiments: [], medications: [], byContext: [],
+            questions: [{ id: 'q', text: 'Is my target right?' }], patterns: [], habits: [], experiments: [], medications: [], bySlot: [],
           },
         };
       },

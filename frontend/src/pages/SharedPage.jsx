@@ -7,7 +7,7 @@ import { VisitSummary } from '../components/VisitSummary.jsx';
 import { PatientContext } from '../context/patient.js';
 import { api } from '../lib/api.js';
 import { formatDate, formatTime } from '../lib/dates.js';
-import { contextLabel } from '../lib/glucose.js';
+import { slotLabel } from '../lib/glucose.js';
 import { useGlucose } from '../hooks/useGlucose.js';
 import { StatusTag } from '../components/Status.jsx';
 
@@ -24,7 +24,7 @@ function Latest({ readings }) {
       <p className="day-detail">
         <StatusTag status={statusOf(latest.value)} />
         <span>
-          {formatDate(latest.date)} at {formatTime(latest.time)}, {contextLabel(latest.context).toLowerCase()}
+          {formatDate(latest.date)} at {formatTime(latest.time)}, {slotLabel(latest.slot).toLowerCase()}
         </span>
       </p>
     </section>

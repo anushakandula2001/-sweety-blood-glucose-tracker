@@ -1,6 +1,6 @@
 import { Activity, CalendarCheck, CalendarRange, CircleCheck, Clock, Footprints, Lightbulb, Target, TestTube, TrendingDown, TrendingUp, Utensils } from 'lucide-react';
 import { useSearchParams } from 'react-router';
-import { ContextLabel } from '../components/ContextLabel.jsx';
+import { SlotLabel } from '../components/SlotLabel.jsx';
 import { GlucoseChart } from '../components/GlucoseChart.jsx';
 import { ListenButton } from '../components/ListenButton.jsx';
 import { Loadable } from '../components/Loadable.jsx';
@@ -34,19 +34,19 @@ function Change({ now, before, text, same }) {
   return <p className="muted">{Number(text(Math.abs(difference))) === 0 ? same : `${text(Math.abs(difference))} ${difference < 0 ? 'lower' : 'higher'} than the period before`}</p>;
 }
 
-function Moments({ byContext }) {
+function Moments({ bySlot }) {
   const { show, unit, low, high, targetText } = useGlucose();
-  const from = Math.min(50, ...byContext.map((entry) => entry.minimum));
-  const to = Math.max(high + 30, ...byContext.map((entry) => entry.maximum));
+  const from = Math.min(50, ...bySlot.map((entry) => entry.minimum));
+  const to = Math.max(high + 30, ...bySlot.map((entry) => entry.maximum));
   const position = (value) => ((value - from) / (to - from)) * 100;
   const band = { left: `${position(low)}%`, width: `${position(high) - position(low)}%` };
   return (
     <section className="card" aria-labelledby="moments-heading">
       <h2 id="moments-heading"><Clock aria-hidden="true" />By moment of the day</h2>
       <ul className="moments moments-row">
-        {byContext.map((entry) => (
-          <li key={entry.context}>
-            <ContextLabel context={entry.context} />
+        {bySlot.map((entry) => (
+          <li key={entry.slot}>
+            <SlotLabel slot={entry.slot} />
             <span className="moment-value">
               {show(entry.average)} <span className="unit">average</span>
             </span>
@@ -71,7 +71,7 @@ function Moments({ byContext }) {
 function Insights({ insights }) {
   const glucose = useGlucose();
   const { show, unit } = glucose;
-  const { summary, previous, byContext, estimatedA1c, streak, days } = insights;
+  const { summary, previous, bySlot, estimatedA1c, streak, days } = insights;
   if (summary.count === 0) {
     return <p className="card empty">No readings in the last {days} days. Insights appear as soon as you record some.</p>;
   }
@@ -154,7 +154,7 @@ function Insights({ insights }) {
           )}
         </section>
       </div>
-      <Moments byContext={byContext} />
+      <Moments bySlot={bySlot} />
     </>
   );
 }

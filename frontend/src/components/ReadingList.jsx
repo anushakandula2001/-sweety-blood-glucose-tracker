@@ -3,7 +3,7 @@ import { useEditor } from '../context/editor.js';
 import { useGlucose } from '../hooks/useGlucose.js';
 import { formatDate, formatTime } from '../lib/dates.js';
 import { detailsOf } from '../lib/words.js';
-import { ContextLabel } from './ContextLabel.jsx';
+import { SlotLabel } from './SlotLabel.jsx';
 import { StatusTag } from './Status.jsx';
 
 /** Readings of one day, each with edit and delete. */
@@ -21,7 +21,7 @@ export function ReadingList({ readings }) {
               {show(reading.value)} <span className="unit">{unit}</span>
             </span>
             <StatusTag status={statusOf(reading.value)} />
-            <ContextLabel context={reading.context} />
+            <SlotLabel slot={reading.slot} />
             <span className="reading-actions">
               <button type="button" className="icon-button" aria-label={`Edit ${name}`} onClick={() => edit(reading)}>
                 <Pencil aria-hidden="true" />

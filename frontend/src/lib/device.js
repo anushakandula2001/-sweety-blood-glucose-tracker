@@ -37,7 +37,8 @@ export const loadProfile = () => read(PROFILE, null);
 export const saveProfile = (user) => write(PROFILE, user);
 export const loadToday = (userId, date) => {
   const saved = read(TODAY, null);
-  return saved?.userId === userId && saved.date === date ? saved.readings : [];
+  if (saved?.userId !== userId || saved.date !== date) return [];
+  return saved.readings.filter((reading) => reading.slot); // a copy from before slots existed is no longer useful
 };
 export const saveToday = (userId, date, readings) => write(TODAY, { userId, date, readings });
 export function forgetProfile() {

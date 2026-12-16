@@ -1,23 +1,21 @@
-import { Plus, X } from 'lucide-react';
 import { useAuth } from '../context/auth.js';
 import { useForm } from '../hooks/useForm.js';
 import { api } from '../lib/api.js';
-import { CONTEXTS, fromMgdl, MAX_PER_DAY, toMgdl } from '../lib/glucose.js';
+import { fromMgdl, SLOTS, toMgdl } from '../lib/glucose.js';
 import { Alert } from './Alert.jsx';
 import { Choice } from './Choice.jsx';
 import { Field } from './Field.jsx';
+import { SlotLabel } from './SlotLabel.jsx';
 
 const UNITS = [
   { value: 'mg/dL', label: 'mg/dL' },
   { value: 'mmol/L', label: 'mmol/L' },
 ];
 const LIMITS = { targetLow: [50, 130], targetHigh: [100, 300] };
-const SUGGESTED = [
-  { time: '07:00', context: 'fasting' },
-  { time: '13:00', context: 'before_meal' },
-  { time: '20:00', context: 'after_meal' },
-  { time: '22:30', context: 'bedtime' },
-];
+// In the form the plan is { slot: time }, with an empty time for a slot without a planned check.
+const SUGGESTED = Object.fromEntries(SLOTS.map((slot) => [slot.value, slot.usual]));
+const timesOf = (plan) => Object.fromEntries(SLOTS.map(({ value }) => [value, plan.find((check) => check.slot === value)?.time ?? '']));
+const planOf = (times) => SLOTS.filter(({ value }) => times[value]).map(({ value }) => ({ time: times[value], slot: value }));
 
 function validate({ unit, targetLow, targetHigh, plan }, user) {
   const errors = {};
@@ -28,8 +26,8 @@ function validate({ unit, targetLow, targetHigh, plan }, user) {
     if (!(value >= min && value <= max)) errors[name] = `Enter ${fromMgdl(min, unit)} to ${fromMgdl(max, unit)}.`;
   }
   if (!errors.targetLow && !errors.targetHigh && low >= high) errors.targetHigh = 'This must be above the lowest value.';
-  if (plan.some((check) => !check.time)) errors.plan = 'Give each check a time.';
-  else if (new Set(plan.map((check) => check.time)).size < plan.length) errors.plan = 'Give each check its own time.';
+  const planned = planOf(plan);
+  if (new Set(planned.map((check) => check.time)).size < planned.length) errors.plan = 'Give each check its own time.';
   return errors;
 }
 
@@ -41,7 +39,7 @@ export function PreferencesForm({ submitLabel, suggestPlan = false, onSaved }) {
       unit: user.unit,
       targetLow: fromMgdl(user.targetLow, user.unit),
       targetHigh: fromMgdl(user.targetHigh, user.unit),
-      plan: suggestPlan && user.plan.length === 0 ? SUGGESTED : user.plan,
+      plan: suggestPlan && user.plan.length === 0 ? SUGGESTED : timesOf(user.plan),
     },
     validate: (values) => validate(values, user),
     async submit({ unit, targetLow, targetHigh, plan }) {
@@ -49,7 +47,7 @@ export function PreferencesForm({ submitLabel, suggestPlan = false, onSaved }) {
         unit,
         targetLow: toMgdl(targetLow, unit, user.targetLow),
         targetHigh: toMgdl(targetHigh, unit, user.targetHigh),
-        plan,
+        plan: planOf(plan),
       });
       setUser(saved);
       onSaved();
@@ -64,7 +62,6 @@ export function PreferencesForm({ submitLabel, suggestPlan = false, onSaved }) {
     }
     form.setValue('unit', next);
   }
-  const changeCheck = (index, changes) => form.setValue('plan', plan.with(index, { ...plan[index], ...changes }));
 
   return (
     <form onSubmit={form.onSubmit} noValidate>
@@ -80,21 +77,14 @@ export function PreferencesForm({ submitLabel, suggestPlan = false, onSaved }) {
       </fieldset>
       <fieldset>
         <legend>Daily plan</legend>
-        <p className="field-hint">When you usually check, up to {MAX_PER_DAY} times a day. Today shows what is still to do.</p>
+        <p className="field-hint">When you usually check. Leave a time empty if you do not check then.</p>
         <ul className="plan-rows">
-          {plan.map((check, index) => (
-            <li key={index}>
-              <input type="time" aria-label={`Check ${index + 1} time`} value={check.time} onChange={(event) => changeCheck(index, { time: event.target.value })} />
-              <select aria-label={`Check ${index + 1} moment`} value={check.context} onChange={(event) => changeCheck(index, { context: event.target.value })}>
-                {CONTEXTS.map(({ value, label }) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <button type="button" className="icon-button" aria-label={`Remove check ${index + 1}`} onClick={() => form.setValue('plan', plan.toSpliced(index, 1))}>
-                <X aria-hidden="true" />
-              </button>
+          {SLOTS.map(({ value }) => (
+            <li key={value}>
+              <label htmlFor={`plan-${value}`}>
+                <SlotLabel slot={value} />
+              </label>
+              <input id={`plan-${value}`} type="time" value={plan[value]} onChange={(event) => form.setValue('plan', { ...plan, [value]: event.target.value })} />
             </li>
           ))}
         </ul>
@@ -102,19 +92,6 @@ export function PreferencesForm({ submitLabel, suggestPlan = false, onSaved }) {
           <p className="field-error" role="alert">
             {form.errors.plan}
           </p>
-        )}
-        {plan.length < MAX_PER_DAY && (
-          <button
-            type="button"
-            className="button button-quiet"
-            onClick={() => {
-              const free = SUGGESTED.find((check) => !plan.some(({ time }) => time === check.time));
-              form.setValue('plan', [...plan, free]);
-            }}
-          >
-            <Plus aria-hidden="true" />
-            Add a check
-          </button>
         )}
       </fieldset>
       <button type="submit" className="button" disabled={form.submitting}>

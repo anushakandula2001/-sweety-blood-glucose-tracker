@@ -2,7 +2,7 @@ import { useTextScale } from '../hooks/useDeviceSetting.js';
 import { useWidth } from '../hooks/useWidth.js';
 import { formatTime, minutesOfDay } from '../lib/dates.js';
 import { placeLabels } from '../lib/labels.js';
-import { contextLabel, fromMgdl, STATUS_LABELS, statusOf } from '../lib/glucose.js';
+import { slotLabel, fromMgdl, STATUS_LABELS, statusOf } from '../lib/glucose.js';
 import { PointLabel } from './PointLabel.jsx';
 
 /**
@@ -61,7 +61,7 @@ export function DayRibbon({ readings, planned = [], now, low, high, unit }) {
         <polyline className="ribbon-line" points={points.map(({ x, y }) => `${x},${y}`).join(' ')} />
         {planned.map((check) => (
           <circle key={check.time} className="ribbon-planned" cx={toX(check.time)} cy={baseline} r={5}>
-            <title>{`Planned for ${formatTime(check.time)}: ${contextLabel(check.context)}`}</title>
+            <title>{`Planned for ${formatTime(check.time)}: ${slotLabel(check.slot)}`}</title>
           </circle>
         ))}
         {points.map((point) => (

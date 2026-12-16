@@ -1,6 +1,6 @@
 import { useGlucose } from '../hooks/useGlucose.js';
 import { formatDate, formatTime } from '../lib/dates.js';
-import { contextLabel } from '../lib/glucose.js';
+import { slotLabel } from '../lib/glucose.js';
 import { detailsOf } from '../lib/words.js';
 import { LongTable } from './LongTable.jsx';
 import { StatusTag } from './Status.jsx';
@@ -17,9 +17,9 @@ export function ReadingsTable({ readings, caption }) {
           <tr>
             <th scope="col">Date</th>
             <th scope="col">Time</th>
+            <th scope="col">Time slot</th>
             <th scope="col">{unit}</th>
             <th scope="col">Status</th>
-            <th scope="col">Taken</th>
             <th scope="col">Details</th>
           </tr>
         </thead>
@@ -28,11 +28,11 @@ export function ReadingsTable({ readings, caption }) {
             <tr key={reading.id}>
               <td className="nowrap">{formatDate(reading.date)}</td>
               <td className="nowrap">{formatTime(reading.time)}</td>
+              <td className="nowrap">{slotLabel(reading.slot)}</td>
               <td className="cell-value">{show(reading.value)}</td>
               <td>
                 <StatusTag status={statusOf(reading.value)} />
               </td>
-              <td className="nowrap">{contextLabel(reading.context)}</td>
               <td className="cell-notes">{detailsOf(reading)}</td>
             </tr>
           ))}

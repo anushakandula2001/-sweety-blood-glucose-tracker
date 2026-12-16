@@ -1,7 +1,7 @@
 import { Apple, CalendarRange, ChartNoAxesColumn, Clock, Lightbulb, List, MessageCircleQuestionMark, Pill } from 'lucide-react';
 import { useGlucose } from '../hooks/useGlucose.js';
 import { conclusionText, habitText, momentLabel, patternText } from '../lib/words.js';
-import { contextLabel } from '../lib/glucose.js';
+import { slotLabel } from '../lib/glucose.js';
 import { GlucoseChart } from './GlucoseChart.jsx';
 import { ReadingsTable } from './ReadingsTable.jsx';
 import { Summary } from './Summary.jsx';
@@ -22,7 +22,7 @@ function Section({ heading: Heading, icon: Icon, title, children }) {
 export function VisitSummary({ visit, heading = 'h2' }) {
   const glucose = useGlucose();
   const { show, unit } = glucose;
-  const { report, questions = [], patterns = [], habits = [], experiments = [], medications = [], byContext = [] } = visit;
+  const { report, questions = [], patterns = [], habits = [], experiments = [], medications = [], bySlot = [] } = visit;
   const { summary } = report;
   const findings = [
     ...patterns.map((pattern) => patternText(pattern, glucose)),
@@ -62,13 +62,13 @@ export function VisitSummary({ visit, heading = 'h2' }) {
           </Section>
         </>
       )}
-      {byContext.length > 0 && (
-        <Section heading={heading} icon={Clock} title="By moment of the day">
-          <div className="table-wrap" tabIndex={0} role="region" aria-label="Figures by moment of the day">
+      {bySlot.length > 0 && (
+        <Section heading={heading} icon={Clock} title="By time slot">
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Figures by time slot">
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Moment</th>
+                  <th scope="col">Time slot</th>
                   <th scope="col" className="number">Readings</th>
                   <th scope="col" className="number">Average ({unit})</th>
                   <th scope="col" className="number">Lowest</th>
@@ -78,9 +78,9 @@ export function VisitSummary({ visit, heading = 'h2' }) {
                 </tr>
               </thead>
               <tbody>
-                {byContext.map((entry) => (
-                  <tr key={entry.context}>
-                    <td className="nowrap">{contextLabel(entry.context)}</td>
+                {bySlot.map((entry) => (
+                  <tr key={entry.slot}>
+                    <td className="nowrap">{slotLabel(entry.slot)}</td>
                     <td className="number">{entry.count}</td>
                     <td className="number">{show(entry.average)}</td>
                     <td className="number">{show(entry.minimum)}</td>

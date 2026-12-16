@@ -1,7 +1,7 @@
 import { CalendarRange, ChartNoAxesColumn, CircleCheck, Clock, CloudOff, Droplet, Flame, Pencil, Plus } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ContextLabel } from '../components/ContextLabel.jsx';
+import { SlotLabel } from '../components/SlotLabel.jsx';
 import { DayDrops } from '../components/DayDrops.jsx';
 import { DayRibbon } from '../components/DayRibbon.jsx';
 import { Loadable } from '../components/Loadable.jsx';
@@ -20,7 +20,7 @@ import { useGlucose } from '../hooks/useGlucose.js';
 import { useNow } from '../hooks/useNow.js';
 import { formatDate, formatTime } from '../lib/dates.js';
 import { loadToday, saveToday } from '../lib/device.js';
-import { contextLabel, MAX_PER_DAY } from '../lib/glucose.js';
+import { slotLabel, MAX_PER_DAY } from '../lib/glucose.js';
 import { daySlots } from '../lib/plan.js';
 
 function greeting(time) {
@@ -33,7 +33,7 @@ function DayPanel({ readings, slots, now }) {
   const { add } = useEditor();
   const { show, unit, low, high, statusOf } = useGlucose();
   const latest = readings.at(-1);
-  const planned = slots.filter((slot) => slot.kind === 'planned').map((slot) => slot.check);
+  const planned = slots.filter((item) => !item.reading && item.time);
   const next = planned.find((check) => check.time >= now.time);
   const full = readings.length >= MAX_PER_DAY;
 
@@ -50,7 +50,7 @@ function DayPanel({ readings, slots, now }) {
               <StatusTag status={statusOf(latest.value)} />
             </div>
             <p>
-              {contextLabel(latest.context)}, {formatTime(latest.time)}
+              {slotLabel(latest.slot)}, {formatTime(latest.time)}
             </p>
           </>
         )}
@@ -62,7 +62,7 @@ function DayPanel({ readings, slots, now }) {
           )}
           {!full && next && (
             <>
-              <Clock aria-hidden="true" /> Next: {contextLabel(next.context).toLowerCase()}, around {formatTime(next.time)}
+              <Clock aria-hidden="true" /> Next: {slotLabel(next.slot).toLowerCase()}, around {formatTime(next.time)}
             </>
           )}
           {!full && !next && `${readings.length} of ${MAX_PER_DAY} readings recorded today`}
@@ -79,16 +79,16 @@ function DayPanel({ readings, slots, now }) {
   );
 }
 
-function Slot({ slot, now }) {
+/** One of the day's four fixed places: its reading, or a button to record one. */
+function Slot({ slot, reading, time, now }) {
   const { add, edit, editWaiting } = useEditor();
   const { show, unit, statusOf } = useGlucose();
 
-  if (slot.kind === 'reading') {
-    const { reading } = slot;
+  if (reading) {
     return (
       <li className="slot">
-        <ContextLabel context={reading.context} />
-        <button type="button" className="icon-button" aria-label={`Edit the ${formatTime(reading.time)} reading`} onClick={() => (reading.waiting ? editWaiting(reading.waiting) : edit(reading))}>
+        <SlotLabel slot={slot} />
+        <button type="button" className="icon-button" aria-label={`Edit the ${slotLabel(slot)} reading`} onClick={() => (reading.waiting ? editWaiting(reading.waiting) : edit(reading))}>
           <Pencil aria-hidden="true" />
         </button>
         <span className="slot-value">
@@ -99,7 +99,7 @@ function Slot({ slot, now }) {
           <span className="slot-time">{formatTime(reading.time)}</span>
         </span>
         {reading.waiting && (
-          <span className="context-label">
+          <span className="slot-label">
             <CloudOff aria-hidden="true" />
             On this device
           </span>
@@ -107,29 +107,13 @@ function Slot({ slot, now }) {
       </li>
     );
   }
-  if (slot.kind === 'planned') {
-    const { time, context } = slot.check;
-    return (
-      <li className="slot slot-open">
-        <button
-          type="button"
-          // A check planned for earlier was probably taken then; a later one is being taken now.
-          onClick={() => add({ context, time: time < now.time ? time : now.time })}
-        >
-          <ContextLabel context={context} />
-          <span className="slot-time">around {formatTime(time)}</span>
-          <span className="slot-action">
-            <Plus aria-hidden="true" />
-            Record
-          </span>
-        </button>
-      </li>
-    );
-  }
+  // A check planned for earlier was probably taken then; otherwise it is being taken now.
+  const defaults = time && time < now.time ? { slot, time } : { slot };
   return (
     <li className="slot slot-open">
-      <button type="button" onClick={() => add()}>
-        <span className="slot-time">Free</span>
+      <button type="button" onClick={() => add(defaults)}>
+        <SlotLabel slot={slot} />
+        {time && <span className="slot-time">around {formatTime(time)}</span>}
         <span className="slot-action">
           <Plus aria-hidden="true" />
           Record
@@ -149,7 +133,7 @@ function DoneForToday({ plan }) {
         <h2 id="done-heading">You are done for today</h2>
         <p>
           {MAX_PER_DAY} of {MAX_PER_DAY} is the most for one day.{' '}
-          {first ? `Next: ${contextLabel(first.context).toLowerCase()}, tomorrow around ${formatTime(first.time)}.` : 'You can add readings again tomorrow.'}
+          {first ? `Next: ${slotLabel(first.slot).toLowerCase()}, tomorrow around ${formatTime(first.time)}.` : 'You can add readings again tomorrow.'}
         </p>
         <p className="field-hint">If you feel unwell, still check, and follow your care team’s plan.</p>
       </div>
@@ -257,8 +241,8 @@ export function TodayPage() {
                       {readings.length} of {MAX_PER_DAY} recorded
                     </h2>
                     <ol className="slots">
-                      {slots.map((slot, index) => (
-                        <Slot key={slot.reading?.id ?? index} slot={slot} now={now} />
+                      {slots.map((item) => (
+                        <Slot key={item.slot} {...item} now={now} />
                       ))}
                     </ol>
                   </section>

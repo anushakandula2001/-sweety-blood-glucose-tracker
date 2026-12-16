@@ -1,6 +1,6 @@
 // Values are stored and sent in mg/dL. The unit only changes what people see and type.
 export const MAX_PER_DAY = 4;
-export const GLUCOSE_MIN = 20;
+export const GLUCOSE_MIN = 40;
 export const GLUCOSE_MAX = 600;
 // Beyond these, international guidance asks for prompt action whatever the personal target is.
 export const VERY_LOW = 54;
@@ -8,14 +8,20 @@ export const LOW = 70;
 export const VERY_HIGH = 250;
 const MGDL_PER_MMOL = 18.018;
 
-export const CONTEXTS = [
-  { value: 'fasting', label: 'Fasting' },
-  { value: 'before_meal', label: 'Before a meal' },
-  { value: 'after_meal', label: 'After a meal' },
-  { value: 'bedtime', label: 'Bedtime' },
-  { value: 'other', label: 'Other' },
+/** The four moments of a day, in order. Each holds one reading. `usual` is the time offered for a past day. */
+export const SLOTS = [
+  { value: 'morning', label: 'Morning (fasting)', usual: '07:00' },
+  { value: 'after_breakfast', label: 'After breakfast', usual: '10:00' },
+  { value: 'after_lunch', label: 'After lunch', usual: '15:00' },
+  { value: 'after_dinner', label: 'After dinner', usual: '21:00' },
 ];
-export const contextLabel = (value) => CONTEXTS.find((context) => context.value === value)?.label ?? value;
+export const slotLabel = (value) => SLOTS.find((slot) => slot.value === value)?.label ?? '';
+/** The slot after this one, or undefined. A meal lies between two neighbouring slots. */
+export const nextSlot = (value) => SLOTS[SLOTS.findIndex((slot) => slot.value === value) + 1]?.value;
+
+// The same words as the server uses.
+export const dayFullMessage = `You can add only ${MAX_PER_DAY} readings per day.`;
+export const slotTakenMessage = (slot) => `You already have ${slot === 'morning' ? 'a' : 'an'} ${slotLabel(slot)} reading for this date.`;
 
 export const STATUSES = ['low', 'inRange', 'high'];
 export const STATUS_LABELS = { low: 'Low', inRange: 'In range', high: 'High' };
@@ -39,18 +45,24 @@ export function toMgdl(text, unit, original) {
   return /^\d+$/.test(clean) ? Number(clean) : NaN;
 }
 
-/** Checks the form before sending. The server repeats every check and has the final say. */
-export function validateReading({ value, date, time, notes }, now, unit, original) {
+/**
+ * Checks the form before sending. `others` are that day's other readings, as far as they are known.
+ * The server repeats every check and has the final say.
+ */
+export function validateReading({ value, date, time, slot, notes }, now, unit, { original, others = [] } = {}) {
   const errors = {};
   const mgdl = toMgdl(value, unit, original);
-  if (!(mgdl >= GLUCOSE_MIN && mgdl <= GLUCOSE_MAX)) {
-    const kind = unit === 'mmol/L' ? 'number with up to one decimal' : 'whole number';
-    errors.value = `Enter a ${kind} from ${fromMgdl(GLUCOSE_MIN, unit)} to ${fromMgdl(GLUCOSE_MAX, unit)} ${unit}.`;
+  if (!value.trim()) errors.value = 'Please enter a glucose value.';
+  else if (!(mgdl >= GLUCOSE_MIN && mgdl <= GLUCOSE_MAX)) {
+    errors.value = `Value must be between ${fromMgdl(GLUCOSE_MIN, unit)} and ${fromMgdl(GLUCOSE_MAX, unit)} ${unit.replace('dL', 'dl')}.`;
   }
+  if (!slot) errors.slot = 'Choose when the reading was taken.';
   if (!date) errors.date = 'Enter a date.';
-  else if (date > now.date) errors.date = 'The date cannot be in the future.';
+  else if (date > now.date) errors.date = 'Date cannot be in the future.';
+  else if (others.length >= MAX_PER_DAY) errors.date = dayFullMessage;
+  else if (others.some((reading) => reading.slot === slot)) errors.slot = slotTakenMessage(slot);
   if (!time) errors.time = 'Enter a time.';
-  else if (date === now.date && time > now.time) errors.time = 'The time cannot be in the future.';
+  else if (date === now.date && time > now.time) errors.time = 'Time cannot be in the future.';
   if (notes.length > 500) errors.notes = 'Use 500 characters or fewer.';
   return errors;
 }

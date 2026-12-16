@@ -8,7 +8,6 @@ import { useNow } from '../hooks/useNow.js';
 import { api } from '../lib/api.js';
 import { addMinutes, formatTime, minutesBetween } from '../lib/dates.js';
 import { download } from '../lib/download.js';
-import { MAX_PER_DAY } from '../lib/glucose.js';
 import { checkCalendar } from '../lib/plan.js';
 import { gapText, untilText } from '../lib/words.js';
 import { ConfirmDialog } from './ConfirmDialog.jsx';
@@ -112,18 +111,18 @@ export function NextStep({ plan }) {
     );
   }
   if (next.type === 'gap') {
-    const planned = plan.some((check) => check.context === next.context) || plan.length >= MAX_PER_DAY;
+    const planned = plan.some((check) => check.slot === next.slot);
     return (
       <section className="card next-step" aria-labelledby="next-heading">
         <Lightbulb aria-hidden="true" />
         <div>
-          <h2 id="next-heading">Your next strip could teach you most {gapText(next.context)}</h2>
+          <h2 id="next-heading">Your next strip could teach you most {gapText(next.slot)}</h2>
           <p>
             You have {next.count === 0 ? 'no readings' : next.count === 1 ? 'only 1 reading' : `only ${next.count} readings`} from then in the last{' '}
             {next.days} days. Keep any checks your care team asked for.
           </p>
           <div className="button-group">
-            <button type="button" className="button button-secondary" onClick={() => add({ context: next.context })}>
+            <button type="button" className="button button-secondary" onClick={() => add({ slot: next.slot })}>
               Record one now
             </button>
             {!planned && (

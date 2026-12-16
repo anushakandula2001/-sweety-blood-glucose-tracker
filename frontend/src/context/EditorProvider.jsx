@@ -52,7 +52,7 @@ export function EditorProvider({ children }) {
     () => ({
       version,
       refresh,
-      /** `defaults` may set date, time and context. */
+      /** `defaults` may set date, time and slot. */
       add: (defaults) => setOpen({ action: 'save', defaults }),
       edit: (reading) => setOpen({ action: 'save', reading }),
       remove: (reading) => setOpen({ action: 'delete', reading }),

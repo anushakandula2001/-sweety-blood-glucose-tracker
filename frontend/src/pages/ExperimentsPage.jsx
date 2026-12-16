@@ -12,7 +12,8 @@ import { useGlucose } from '../hooks/useGlucose.js';
 import { useNow } from '../hooks/useNow.js';
 import { api } from '../lib/api.js';
 import { minutesBetween } from '../lib/dates.js';
-import { MAX_PER_DAY } from '../lib/glucose.js';
+import { nextSlot } from '../lib/glucose.js';
+import { freeMeals } from '../lib/plan.js';
 import { conclusionText } from '../lib/words.js';
 
 function HowItWorks() {
@@ -107,11 +108,11 @@ function Experiment({ experiment, blocked, onChanged }) {
 /** Why a new try cannot start now, or null. */
 function blockedReason(experiments, readings, now) {
   if (experiments.some(({ trials }) => trials.some(({ state }) => state === 'waiting'))) return 'Finish the try you have started first.';
-  const free = MAX_PER_DAY - readings.length;
-  // With one left, a reading from just before the meal can still be the first check.
-  const recent = readings.some((reading) => minutesBetween(reading, now) <= 120);
-  if (free >= 2 || (free === 1 && recent)) return null;
-  return `A try needs two of your four daily readings. Today has ${free === 0 ? 'none' : 'only one'} left, so start on another day.`;
+  // A reading from just before the meal can be the first check too.
+  const isOpen = (slot) => slot && !readings.some((reading) => reading.slot === slot);
+  const recent = readings.some((reading) => minutesBetween(reading, now) <= 120 && isOpen(nextSlot(reading.slot)));
+  if (freeMeals(readings).length > 0 || recent) return null;
+  return 'A try needs the readings before and after one meal. Today has no meal left with both free, so start on another day.';
 }
 
 export function ExperimentsPage() {

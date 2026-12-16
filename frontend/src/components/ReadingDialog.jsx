@@ -9,11 +9,13 @@ import { useGlucose } from '../hooks/useGlucose.js';
 import { api } from '../lib/api.js';
 import { addDays, formatDate, formatTime, minutesBetween, nowIn } from '../lib/dates.js';
 import { loadToday, newId, outbox } from '../lib/device.js';
-import { CONTEXTS, GLUCOSE_MAX, GLUCOSE_MIN, MAX_PER_DAY, toMgdl, validateReading } from '../lib/glucose.js';
-import { suggestContext } from '../lib/plan.js';
+import {
+  dayFullMessage, GLUCOSE_MAX, GLUCOSE_MIN, MAX_PER_DAY, nextSlot, slotLabel, SLOTS, slotTakenMessage, toMgdl, validateReading,
+} from '../lib/glucose.js';
+import { freeMeals, suggestMeal, suggestSlot } from '../lib/plan.js';
 import { Alert } from './Alert.jsx';
 import { Choice } from './Choice.jsx';
-import { ContextIcon } from './ContextLabel.jsx';
+import { SlotIcon } from './SlotLabel.jsx';
 import { DayComplete } from './DayComplete.jsx';
 import { DayDrops } from './DayDrops.jsx';
 import { Dialog } from './Dialog.jsx';
@@ -24,7 +26,6 @@ import { StatusTag } from './Status.jsx';
 import { TagPicker } from './TagPicker.jsx';
 import { VoiceButton } from './VoiceButton.jsx';
 
-const CONTEXT_OPTIONS = CONTEXTS.map((context) => ({ ...context, icon: <ContextIcon context={context.value} /> }));
 
 /** Sends a check of an experiment. `check` is { reading } or { readingId }. Resolves to a result. */
 async function sendTrialCheck({ experiment, condition, waiting }, check, { show, unit }) {
@@ -48,11 +49,17 @@ async function sendTrialCheck({ experiment, condition, waiting }, check, { show,
 function SavedReadings({ trial, now, onChoose }) {
   const { show, unit } = useGlucose();
   const { data } = useApi('/reports/daily');
+  const readings = data?.report.readings ?? [];
   const used = new Set(trial.experiment.trials?.flatMap(({ before, after }) => [before.id, after?.id]));
-  const fits = (data?.report.readings ?? []).filter((reading) => {
+  const fits = readings.filter((reading) => {
     if (used.has(reading.id)) return false;
-    const gap = trial.waiting ? minutesBetween(trial.waiting.before, reading) : minutesBetween(reading, now);
-    return trial.waiting ? gap >= 60 && gap <= 240 : gap >= 0 && gap <= 240;
+    if (trial.waiting) {
+      const gap = minutesBetween(trial.waiting.before, reading);
+      return reading.slot === nextSlot(trial.waiting.before.slot) && gap >= 60 && gap <= 240;
+    }
+    const after = nextSlot(reading.slot);
+    const gap = minutesBetween(reading, now);
+    return after && !readings.some(({ slot }) => slot === after) && gap >= 0 && gap <= 240;
   });
   if (fits.length === 0) return null;
   return (
@@ -85,10 +92,23 @@ export function ReadingDialog({ reading, defaults, waiting, trial, onClose, onSa
   const [otherDay, setOtherDay] = useState(false); // the patient chose to add to a day other than the full one
   const [savedError, setSavedError] = useState(null);
 
-  const [date, setDate] = useState(known ? null : (defaults?.date ?? now.date)); // of a new reading
+  const [date, setDate] = useState(known?.date ?? defaults?.date ?? now.date);
   const day = useDay(date);
-  const full = (day?.length ?? 0) >= MAX_PER_DAY;
-  const fullMessage = `You already have ${MAX_PER_DAY} readings for this day.`;
+  // The other readings of that day: each has taken its slot.
+  const others = (day ?? []).filter(({ id }) => id !== reading?.id && id !== waiting?.clientId);
+  const full = others.length >= MAX_PER_DAY;
+
+  /** The time and slot as entered, or a sensible suggestion until the patient chooses. */
+  function complete(values) {
+    const isPast = values.date !== now.date;
+    const taken = others.map((item) => item.slot);
+    let { slot } = values;
+    if (!slot && trial) slot = trial.waiting ? nextSlot(trial.waiting.before.slot) : suggestMeal(now.time, freeMeals(others));
+    // On a past day, offer the first slot that is still free.
+    else if (!slot) slot = suggestSlot(values.time ?? (isPast ? '00:00' : now.time), isPast ? [] : user.plan, taken);
+    const usual = user.plan.find((check) => check.slot === slot)?.time ?? SLOTS.find((item) => item.value === slot)?.usual;
+    return { ...values, slot, time: values.time ?? (isPast ? usual : now.time) };
+  }
 
   // At once, so that the form can show its message beside these fields and move there.
   const revealTime = () => flushSync(() => setShowTime(true));
@@ -100,9 +120,10 @@ export function ReadingDialog({ reading, defaults, waiting, trial, onClose, onSa
 
   /** Without a connection the reading waits on this device. Throws the original error if that is impossible. */
   function keepOnDevice(body, error) {
-    const others = outbox.list(user.id).map((entry) => entry.body).filter((item) => item.date === body.date && item.clientId !== clientId);
-    const sameDay = [...loadToday(user.id, body.date), ...others];
-    if (sameDay.length >= MAX_PER_DAY) throw new Error(fullMessage);
+    const unsent = outbox.list(user.id).map((entry) => entry.body).filter((item) => item.date === body.date && item.clientId !== clientId);
+    const sameDay = [...loadToday(user.id, body.date), ...unsent];
+    if (sameDay.length >= MAX_PER_DAY) throw new Error(dayFullMessage);
+    if (sameDay.some((item) => item.slot === body.slot)) throw new Error(slotTakenMessage(body.slot));
     if (!outbox.add(user.id, body)) throw error;
     finish({
       value: body.value,
@@ -117,25 +138,25 @@ export function ReadingDialog({ reading, defaults, waiting, trial, onClose, onSa
       : {
           value: '',
           date: now.date,
-          time: now.time,
-          context: trial ? (trial.waiting ? 'after_meal' : 'before_meal') : suggestContext(defaults?.time ?? now.time, user.plan),
+          time: null, // suggested by complete() until chosen
+          slot: null,
           notes: '',
           tags: [],
           ...defaults,
         },
     validate(values) {
-      const errors = validateReading(values, nowIn(user.timezone), unit, original);
-      if (full && !errors.date) errors.date = fullMessage;
+      const errors = validateReading(complete(values), nowIn(user.timezone), unit, { original, others });
       if (errors.date || errors.time) revealTime();
       return errors;
     },
-    async submit({ value, date: takenOn, time, context, notes, tags }) {
-      const body = { value: toMgdl(value, unit, original), date: takenOn, time, context, notes, tags };
+    async submit(values) {
+      const { value, date: takenOn, time, slot, notes, tags } = complete(values);
+      const body = { value: toMgdl(value, unit, original), date: takenOn, time, slot, notes, tags };
       try {
         if (trial) return finish(await sendTrialCheck(trial, { reading: { ...body, clientId } }, glucose));
         const { lesson } = reading ? await api.put(`/readings/${reading.id}`, body) : await api.post('/readings', { ...body, clientId });
         if (waiting) outbox.remove(user.id, clientId);
-        return finish({ value: body.value, lesson, count: day && date && day.length + 1, isToday: date === now.date });
+        return finish({ value: body.value, lesson, count: !known && day && day.length + 1, isToday: date === now.date });
       } catch (error) {
         if (error.unreachable && !reading) return keepOnDevice({ ...body, clientId }, error);
         if (error.fields?.date || error.fields?.time) revealTime();
@@ -146,12 +167,13 @@ export function ReadingDialog({ reading, defaults, waiting, trial, onClose, onSa
 
   function changeDate(next) {
     form.setValue('date', next);
-    if (!known) setDate(next);
+    form.setValue('slot', form.values.slot); // a message about the old date no longer applies
+    setDate(next);
   }
 
   if (result) return <ReadingResult key="result" result={result} onClose={onClose} />;
 
-  if (full && !trial && !otherDay && form.values.value === '') {
+  if (full && !known && !trial && !otherDay && form.values.value === '') {
     const chooseOtherDay = () => {
       setOtherDay(true);
       setShowTime(true);
@@ -162,7 +184,15 @@ export function ReadingDialog({ reading, defaults, waiting, trial, onClose, onSa
 
   const typed = toMgdl(form.values.value, unit, original);
   const valid = typed >= GLUCOSE_MIN && typed <= GLUCOSE_MAX;
-  const { time } = form.values;
+  const { time, slot } = complete(form.values);
+  const slotOptions = SLOTS.map(({ value, label }) => ({
+    value,
+    label,
+    icon: <SlotIcon slot={value} />,
+    note: others.some((item) => item.slot === value) && 'Recorded',
+  }));
+  const slotTaken = !full && others.some((item) => item.slot === slot);
+  const meals = trial && !trial.waiting ? freeMeals(others) : [];
   const isToday = form.values.date === now.date;
   const title = known ? 'Edit reading' : trial ? (trial.waiting ? 'Second check' : 'First check') : 'Add a reading';
   const dayText = isToday ? 'today' : `on ${formatDate(form.values.date, { day: 'numeric', month: 'long' })}`;
@@ -210,27 +240,50 @@ export function ReadingDialog({ reading, defaults, waiting, trial, onClose, onSa
             }
           />
         )}
+        {meals.length > 0 && (
+          <Choice
+            label="Which meal?"
+            name="slot"
+            className="choice-chips"
+            options={meals}
+            value={slot}
+            error={form.errors.slot}
+            onChange={(next) => form.setValue('slot', next)}
+          />
+        )}
+        {trial && slot && (
+          <p className="field-hint">
+            This is today’s “{slotLabel(slot)}” reading.{!trial.waiting && ` The second check will be “${slotLabel(nextSlot(slot))}”.`}
+          </p>
+        )}
         {!trial && (
           <Choice
             label="When was it taken?"
+            name="slot"
             className="choice-tiles"
-            options={CONTEXT_OPTIONS}
-            value={form.values.context}
-            onChange={(context) => form.setValue('context', context)}
+            options={slotOptions}
+            value={slot}
+            error={form.errors.slot ?? (slotTaken ? slotTakenMessage(slot) : undefined)}
+            onChange={(next) => form.setValue('slot', next)}
           />
         )}
         {showTime && (
           <div className="field-row">
             <Field label="Date" type="date" max={now.date} {...form.field('date')} onChange={(event) => changeDate(event.target.value)} />
-            <Field label="Time" type="time" {...form.field('time')} />
+            <Field label="Time" type="time" {...form.field('time')} value={time} />
           </div>
         )}
-        {full && !form.errors.date && (
+        {trial && !slot && (
+          <p className="safety" role="status">
+            <TriangleAlert aria-hidden="true" />
+            <span>No meal has both its readings free on this day. Use one you have already recorded, or try another day.</span>
+          </p>
+        )}
+        {full && !trial && !form.errors.date && (
           <p className="safety" role="status">
             <TriangleAlert aria-hidden="true" />
             <span>
-              {isToday ? 'Today' : formatDate(form.values.date, { day: 'numeric', month: 'long' })} already has {MAX_PER_DAY} readings, the most for one day.
-              {trial ? ' Use one you have already recorded, or try another day.' : ' Please choose another day.'}
+              {isToday ? 'Today' : formatDate(form.values.date, { day: 'numeric', month: 'long' })} already has {MAX_PER_DAY} readings, the most for one day. Please choose another day.
             </span>
           </p>
         )}

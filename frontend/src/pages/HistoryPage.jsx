@@ -11,7 +11,7 @@ import { useApi } from '../hooks/useApi.js';
 import { useGlucose } from '../hooks/useGlucose.js';
 import { useNow } from '../hooks/useNow.js';
 import { addDays, daysInMonth, formatDate, formatDay, shiftMonth } from '../lib/dates.js';
-import { CONTEXTS, MAX_PER_DAY, STATUS_LABELS, STATUSES } from '../lib/glucose.js';
+import { SLOTS, MAX_PER_DAY, STATUS_LABELS, STATUSES } from '../lib/glucose.js';
 
 const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '') && !Number.isNaN(Date.parse(value));
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -156,7 +156,7 @@ function CalendarView({ today }) {
   );
 }
 
-const FILTERS = ['from', 'to', 'context', 'status'];
+const FILTERS = ['from', 'to', 'slot', 'status'];
 
 function ListView({ today }) {
   const { add } = useEditor();
@@ -172,11 +172,11 @@ function ListView({ today }) {
       <div className="filters">
         <Field label="From" type="date" max={value('to') || today} {...filter('from')} />
         <Field label="To" type="date" min={value('from')} max={today} {...filter('to')} />
-        <Field label="Moment" as="select" {...filter('context')}>
-          <option value="">Any moment</option>
-          {CONTEXTS.map((context) => (
-            <option key={context.value} value={context.value}>
-              {context.label}
+        <Field label="Time slot" as="select" {...filter('slot')}>
+          <option value="">Any time slot</option>
+          {SLOTS.map((slot) => (
+            <option key={slot.value} value={slot.value}>
+              {slot.label}
             </option>
           ))}
         </Field>
