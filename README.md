@@ -23,6 +23,8 @@ day, learn from each one, and see daily, month-to-date and monthly reports. Pati
 | ![Monthly report](docs/screenshots/monthly-report.png) | ![Daily report](docs/screenshots/daily-report.png) |
 | ![A doctor's view of a patient](docs/screenshots/doctor.png) | ![On a phone](docs/screenshots/phone.png) |
 
+More screenshots, with a short explanation of each: [app guide (PDF)](docs/guide/Sweety-App-Guide.pdf).
+
 ## Run it
 
 You need **Node.js 22.12 or newer** and a running **PostgreSQL** server (13 or newer). Redis is optional.
