@@ -5,5 +5,6 @@ export function checkEmail(email) {
 export const checkRequired = (value, message) => (value.trim() ? undefined : message);
 export function checkNewPassword(password) {
   if (password.length < 10) return 'Use at least 10 characters.';
-  return password.length > 128 ? 'Use 128 characters or fewer.' : undefined;
+  // The limit of bcrypt, in bytes: an accented letter or an emoji takes more than one.
+  return new TextEncoder().encode(password.normalize('NFKC')).length > 72 ? 'Use 72 characters or fewer.' : undefined;
 }

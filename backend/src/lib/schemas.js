@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { addDays, isValidTimeZone } from './dates.js';
+import { passwordFits } from './password.js';
 
 export const CONTEXTS = ['fasting', 'before_meal', 'after_meal', 'bedtime', 'other'];
 export const TAGS = ['active', 'large_meal', 'sweet_food', 'poor_sleep', 'stress', 'unwell'];
@@ -24,7 +25,7 @@ const email = z
 const newPassword = z
   .string({ error: 'Enter a password.' })
   .min(10, 'Use at least 10 characters.')
-  .max(128, 'Use 128 characters or fewer.');
+  .refine(passwordFits, 'Use 72 characters or fewer.');
 const existingPassword = z
   .string({ error: 'Enter your password.' })
   .min(1, 'Enter your password.')

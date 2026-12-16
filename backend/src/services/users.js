@@ -1,6 +1,6 @@
 import { withTransaction } from '../db.js';
 import { AppError, invalid, unauthenticated } from '../lib/errors.js';
-import { hashPassword, verifyPassword } from '../lib/password.js';
+import { hashPassword, isOldHash, passwordFits, verifyPassword } from '../lib/password.js';
 
 export const USER_COLUMNS = `id, full_name AS "fullName", email, timezone, unit,
   target_low AS "targetLow", target_high AS "targetHigh", plan`;
@@ -38,7 +38,14 @@ export function createUserService(pool) {
       );
       const matches = await verifyPassword(password, rows[0]?.passwordHash ?? (await decoyHash));
       if (!rows[0] || !matches) throw new AppError(401, 'INVALID_CREDENTIALS', 'The email or password is incorrect.');
-      const { passwordHash: _hidden, ...user } = rows[0];
+      const { passwordHash, ...user } = rows[0];
+      if (isOldHash(passwordHash) && passwordFits(password)) {
+        await pool.query('UPDATE users SET password_hash = $2 WHERE id = $1 AND password_hash = $3', [
+          user.id,
+          await hashPassword(password),
+          passwordHash,
+        ]);
+      }
       return user;
     },
 

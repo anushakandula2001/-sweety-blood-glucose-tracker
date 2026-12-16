@@ -1,22 +1,29 @@
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import bcrypt from 'bcrypt';
 
 const scryptAsync = promisify(scrypt);
-// OWASP-recommended scrypt cost (about 32 MB per hash). Stored with each hash so it can be raised later.
-const COST = { N: 2 ** 15, r: 8, p: 3 };
-const KEY_LENGTH = 32;
+const ROUNDS = 12;
+/** bcrypt ignores everything after this many bytes, so longer passwords are refused instead of silently cut. */
+export const MAX_PASSWORD_BYTES = 72;
 
-const derive = (password, salt, { N, r, p }) =>
-  scryptAsync(password.normalize('NFKC'), salt, KEY_LENGTH, { N, r, p, maxmem: 256 * N * r });
+// The same password can be typed as different bytes on different devices; NFKC makes them equal.
+const normalize = (password) => password.normalize('NFKC');
+export const passwordFits = (password) => Buffer.byteLength(normalize(password)) <= MAX_PASSWORD_BYTES;
 
-export async function hashPassword(password) {
-  const salt = randomBytes(16);
-  const key = await derive(password, salt, COST);
-  return ['scrypt', COST.N, COST.r, COST.p, salt.toString('base64'), key.toString('base64')].join('$');
+export const hashPassword = (password) => bcrypt.hash(normalize(password), ROUNDS);
+
+/** Accounts made before the app used bcrypt have a scrypt hash, which is replaced at the next login. */
+export const isOldHash = (stored) => stored.startsWith('scrypt$');
+
+async function verifyOldHash(password, stored) {
+  const [, N, r, p, salt, key] = stored.split('$');
+  const expected = Buffer.from(key, 'base64');
+  const cost = { N: Number(N), r: Number(r), p: Number(p), maxmem: 256 * N * r };
+  return timingSafeEqual(await scryptAsync(normalize(password), Buffer.from(salt, 'base64'), expected.length, cost), expected);
 }
 
 export async function verifyPassword(password, stored) {
-  const [, N, r, p, salt, key] = stored.split('$');
-  const actual = await derive(password, Buffer.from(salt, 'base64'), { N: Number(N), r: Number(r), p: Number(p) });
-  return timingSafeEqual(actual, Buffer.from(key, 'base64'));
+  if (isOldHash(stored)) return verifyOldHash(password, stored);
+  return passwordFits(password) && bcrypt.compare(normalize(password), stored);
 }

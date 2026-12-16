@@ -1,3 +1,4 @@
+import { scryptSync } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { client, createTestApp, createTestPool, PASSWORD, reading, registeredClient, reset } from './helpers.js';
@@ -37,6 +38,7 @@ describe('registration', () => {
     expect(cookie).toMatch(/SameSite=Lax/);
     const token = cookie.match(/sweety_session=([^;]+)/)[1];
     const { rows } = await pool.query('SELECT password_hash, token_hash FROM users JOIN sessions ON user_id = users.id');
+    expect(rows[0].password_hash).toMatch(/^\$2b\$12\$/); // bcrypt
     expect(rows[0].password_hash).not.toContain(PASSWORD);
     expect(rows[0].token_hash.toString('utf8')).not.toContain(token);
   });
@@ -88,6 +90,18 @@ describe('login and logout', () => {
     const { agent } = await registeredClient(app);
     await pool.query(`UPDATE sessions SET expires_at = now() - interval '1 second'`);
     await agent.get('/api/auth/me').expect(401);
+  });
+
+  it('lets accounts from before bcrypt log in, and upgrades their hash', async () => {
+    const { email } = await registeredClient(app);
+    const salt = Buffer.alloc(16, 7);
+    const key = scryptSync(PASSWORD, salt, 32, { N: 1024, r: 8, p: 1 });
+    const old = ['scrypt', 1024, 8, 1, salt.toString('base64'), key.toString('base64')].join('$');
+    await pool.query('UPDATE users SET password_hash = $1', [old]);
+    await client(app).post('/api/auth/login').send({ email, password: 'not the password' }).expect(401);
+    await client(app).post('/api/auth/login').send({ email, password: PASSWORD }).expect(200);
+    expect((await pool.query('SELECT password_hash FROM users')).rows[0].password_hash).toMatch(/^\$2b\$/);
+    await client(app).post('/api/auth/login').send({ email, password: PASSWORD }).expect(200);
   });
 
   it('limits repeated failed logins', async () => {

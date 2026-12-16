@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isValidTimeZone, localDateTime, monthToDate, previousMonth } from '../src/lib/dates.js';
-import { hashPassword, verifyPassword } from '../src/lib/password.js';
+import { hashPassword, passwordFits, verifyPassword } from '../src/lib/password.js';
 import { estimateA1c, findPatterns } from '../src/services/insights.js';
 import { buildReport, summarize } from '../src/services/reports.js';
 
@@ -95,10 +95,17 @@ describe('insights', () => {
 });
 
 describe('passwords', () => {
-  it('verifies the right password only, and salts each hash', async () => {
+  it('uses bcrypt, verifies the right password only, and salts each hash', async () => {
     const [first, second] = await Promise.all([hashPassword('a long password'), hashPassword('a long password')]);
+    expect(first).toMatch(/^\$2b\$12\$/);
     expect(first).not.toBe(second);
     expect(await verifyPassword('a long password', first)).toBe(true);
     expect(await verifyPassword('a wrong password', first)).toBe(false);
+  });
+
+  it('measures the 72-byte limit of bcrypt in bytes, not characters', () => {
+    expect(passwordFits('x'.repeat(72))).toBe(true);
+    expect(passwordFits('x'.repeat(73))).toBe(false);
+    expect(passwordFits('é'.repeat(37))).toBe(false);
   });
 });
