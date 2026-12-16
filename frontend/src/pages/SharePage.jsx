@@ -5,6 +5,7 @@ import { Alert } from '../components/Alert.jsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.jsx';
 import { Field } from '../components/Field.jsx';
 import { Loadable } from '../components/Loadable.jsx';
+import { MyDoctors } from '../components/MyDoctors.jsx';
 import { Segments } from '../components/Segments.jsx';
 import { ShareDialog } from '../components/ShareDialog.jsx';
 import { VisitSummary } from '../components/VisitSummary.jsx';
@@ -83,7 +84,7 @@ function Links({ source }) {
       {({ links }) =>
         links.length > 0 && (
           <section className="card no-print" aria-labelledby="links-heading">
-            <h2 id="links-heading"><Eye aria-hidden="true" />Who can see your readings</h2>
+            <h2 id="links-heading"><Eye aria-hidden="true" />Links you have shared</h2>
             <ul className="rows">
               {links.map((link) => (
                 <li key={link.id}>
@@ -144,6 +145,7 @@ export function SharePage() {
       <div className="share-tools no-print">
         <Questions onChanged={visit.reload} />
         <div className="stack">
+          <MyDoctors />
           <Links source={links} />
           <section className="card no-print" aria-labelledby="family-heading">
             <div className="card-head">

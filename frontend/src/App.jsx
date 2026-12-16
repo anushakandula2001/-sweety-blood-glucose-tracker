@@ -10,6 +10,8 @@ import { InsightsPage } from './pages/InsightsPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { MenuPage } from './pages/MenuPage.jsx';
 import { NotFoundPage } from './pages/NotFoundPage.jsx';
+import { PatientPage } from './pages/PatientPage.jsx';
+import { PatientsPage } from './pages/PatientsPage.jsx';
 import { RegisterPage } from './pages/RegisterPage.jsx';
 import { ReportsPage } from './pages/ReportsPage.jsx';
 import { SettingsPage } from './pages/SettingsPage.jsx';
@@ -18,6 +20,7 @@ import { SharePage } from './pages/SharePage.jsx';
 import { TodayPage } from './pages/TodayPage.jsx';
 import { WelcomePage } from './pages/WelcomePage.jsx';
 
+/** Every page that needs a login. Without one, the visitor logs in first. */
 function MembersOnly() {
   const { user } = useAuth();
   const location = useLocation();
@@ -39,6 +42,7 @@ function GuestsOnly({ next }) {
 
 export function App() {
   const [theme] = useTheme();
+  const isDoctor = useAuth().user?.role === 'doctor';
   return (
     <>
       <Routes>
@@ -49,20 +53,30 @@ export function App() {
         <Route element={<GuestsOnly next="/welcome" />}>
           <Route path="/register" element={<RegisterPage />} />
         </Route>
-        <Route element={<MembersOnly />}>
-          <Route path="/welcome" element={<WelcomePage />} />
+        {isDoctor && (
           <Route element={<Layout />}>
-            <Route index element={<TodayPage />} />
-            <Route path="/history" element={<HistoryPage />} />
-            <Route path="/insights" element={<InsightsPage />} />
-            <Route path="/experiments" element={<ExperimentsPage />} />
-            <Route path="/menu" element={<MenuPage />} />
-            <Route path="/share" element={<SharePage />} />
-            <Route path="/reports" element={<ReportsPage />} />
+            <Route index element={<PatientsPage />} />
+            <Route path="/patients/:id" element={<PatientPage />} />
             <Route path="/settings" element={<SettingsPage />} />
-            <Route path="*" element={<NotFoundPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
-        </Route>
+        )}
+        {!isDoctor && (
+          <Route element={<MembersOnly />}>
+            <Route path="/welcome" element={<WelcomePage />} />
+            <Route element={<Layout />}>
+              <Route index element={<TodayPage />} />
+              <Route path="/history" element={<HistoryPage />} />
+              <Route path="/insights" element={<InsightsPage />} />
+              <Route path="/experiments" element={<ExperimentsPage />} />
+              <Route path="/menu" element={<MenuPage />} />
+              <Route path="/share" element={<SharePage />} />
+              <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+          </Route>
+        )}
       </Routes>
       <Toaster theme={theme} position="top-center" />
     </>

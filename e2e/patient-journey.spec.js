@@ -32,10 +32,11 @@ const stat = (page, name) => page.locator('.stat', { hasText: name }).locator('d
 
 // The add button in the navigation, which every page has.
 const openForm = (page) => page.locator('.sidebar-add, .tabbar-add').filter({ visible: true }).click();
-async function addReading(page, value, fields = {}) {
+async function addReading(page, value, { slot, ...fields } = {}) {
   await openForm(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel(/^Number on your meter/).fill(String(value));
+  if (slot) await dialog.getByRole('radio', { name: slot }).check({ force: true });
   if (fields.Time) await dialog.getByRole('button', { name: 'Change time' }).click();
   if (fields.Note) await dialog.getByRole('button', { name: 'Add a note' }).click();
   for (const [label, text] of Object.entries(fields)) await dialog.getByLabel(label, { exact: true }).fill(text);
@@ -52,10 +53,31 @@ test('a patient records a full day and reads the report', async ({ page, isMobil
   test.slow(); // by far the longest journey
   const email = await register(page);
 
-  for (const [index, value] of [90, 200, 130, 61].entries()) {
-    await addReading(page, value, { Time: '00:00' });
+  // The rules of the form, each with its own message.
+  await openForm(page);
+  const form = page.getByRole('dialog');
+  const value = form.getByLabel(/^Number on your meter/);
+  const save = form.getByRole('button', { name: 'Save reading' });
+  await save.click();
+  await expect(form).toContainText('Please enter a glucose value.');
+  await value.fill('39');
+  await save.click();
+  await expect(form).toContainText('Value must be between 40 and 600 mg/dl.');
+  await page.keyboard.press('Escape');
+
+  await addReading(page, 200, { slot: 'After lunch', Time: '00:00' });
+  await closeResult(page);
+  await openForm(page);
+  await value.fill('100');
+  await form.getByRole('radio', { name: /After lunch/ }).check({ force: true });
+  await save.click();
+  await expect(form).toContainText('You already have an After lunch reading for this date.');
+  await page.keyboard.press('Escape');
+
+  for (const [index, [slot, reading]] of [['Morning (fasting)', 90], ['After breakfast', 130], ['After dinner', 61]].entries()) {
+    await addReading(page, reading, { slot, Time: '00:00' });
     await closeResult(page);
-    await expect(recorded(page, index + 1)).toBeVisible();
+    await expect(recorded(page, index + 2)).toBeVisible();
   }
   await expect(page.getByText('All 4 readings recorded today')).toBeVisible();
 
@@ -69,7 +91,7 @@ test('a patient records a full day and reads the report', async ({ page, isMobil
   await dialog.getByLabel(/^Number on your meter/).fill('100');
   await expect(dialog).toContainText('Today already has 4 readings');
   await dialog.getByRole('button', { name: 'Save reading' }).click();
-  await expect(dialog).toContainText('You already have 4 readings for this day');
+  await expect(dialog).toContainText('You can add only 4 readings per day.');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
 
@@ -93,7 +115,7 @@ test('a patient records a full day and reads the report', async ({ page, isMobil
   const download = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Export CSV' }).click();
   expect((await readFile(await (await download).path(), 'utf8')).trim().split('\r\n')).toHaveLength(4);
-  await page.getByRole('link', { name: 'Previous month' }).click();
+  await page.getByRole('link', { name: 'Monthly', exact: true }).click();
   await expect(page.getByText('No readings were recorded in this period.')).toBeVisible();
 
   if (isMobile) await page.getByRole('link', { name: 'Settings' }).click();
@@ -124,7 +146,7 @@ test('personal settings change every screen', async ({ page }) => {
   await page.getByRole('radio', { name: 'mmol/L' }).check();
   await page.getByLabel('Highest').fill('8.0');
   await page.getByRole('button', { name: 'Save and start' }).click();
-  await expect(page.getByRole('button', { name: /Bedtime.*Record/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /After dinner.*around.*Record/ })).toBeVisible();
 
   // 9.0 mmol/L is within the general range but above this patient's own.
   await addReading(page, '9.0', { Time: '00:00' });
@@ -184,6 +206,8 @@ test('a patient starts an experiment, then shares a summary and stops sharing', 
   await page.getByRole('button', { name: 'Does a walk after eating help?' }).click();
   await page.getByRole('button', { name: 'Create experiment' }).click();
   await page.getByRole('button', { name: 'Start: Same meal, no walk' }).click();
+  await page.getByRole('radio', { name: 'Lunch' }).check({ force: true });
+  await expect(page.getByRole('dialog')).toContainText('The second check will be “After lunch”.');
   await page.getByLabel(/^Number on your meter/).fill('112');
   await page.getByRole('button', { name: 'Save reading' }).click();
   await expect(page.getByRole('dialog')).toContainText('Try started.');
@@ -215,11 +239,48 @@ test('a patient starts an experiment, then shares a summary and stops sharing', 
   await doctor.context().close();
 });
 
+test('a doctor reads the reports of a patient who added them', async ({ page, browser }) => {
+  const other = await (await browser.newContext({ timezoneId: 'Asia/Kolkata' })).newPage();
+  const email = `doctor-${crypto.randomUUID()}@example.com`;
+  await other.goto('/register');
+  await other.getByRole('radio', { name: 'I am a doctor' }).check({ force: true });
+  await other.getByLabel('Full name').fill('Dr Mehta');
+  await other.getByLabel('Email').fill(email);
+  await other.getByLabel('Password').fill(PASSWORD);
+  await other.getByRole('button', { name: 'Create account' }).click();
+  await expect(other.getByText('No patient has added you yet.')).toBeVisible();
+
+  await register(page);
+  await addReading(page, 145, { slot: 'After lunch', Time: '00:00', Note: 'private thought' });
+  await closeResult(page);
+  await goTo(page, 'Doctor and family');
+  await page.getByLabel('Your doctor’s email').fill(email);
+  await page.getByRole('button', { name: 'Give access' }).click();
+  await expect(page.getByRole('button', { name: 'Remove Dr Mehta' })).toBeVisible();
+
+  await other.reload();
+  await other.getByRole('link', { name: /^Asha Rao/ }).click();
+  for (const type of ['Daily', 'Month to date']) {
+    await other.getByRole('link', { name: type, exact: true }).click();
+    await expect(other.getByRole('heading', { name: `${type} report` })).toBeVisible();
+    await expect(stat(other, 'Average')).toHaveText('145 mg/dL');
+  }
+  await expect(other.getByRole('region', { name: /^Every reading/ })).toContainText('After lunch');
+  await expect(other.getByText('private thought')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Remove Dr Mehta' }).click();
+  await page.getByRole('button', { name: 'Remove access' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await other.reload();
+  await expect(other.getByRole('alert')).toContainText('Patient not found.');
+  await other.context().close();
+});
+
 test('a long table shows the latest rows, and all of them when asked or printed', async ({ page }) => {
   await register(page);
   const day = (ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
   for (let index = 0; index < 16; index += 1) {
-    const data = { value: 100 + index, date: day(2 + Math.floor(index / 4)), time: `0${index % 4}:00`, context: 'other', notes: null };
+    const data = { value: 100 + index, date: day(2 + Math.floor(index / 4)), time: `0${index % 4}:00`, slot: ['morning', 'after_breakfast', 'after_lunch', 'after_dinner'][index % 4], notes: null };
     const response = await page.request.post('/api/readings', { data, headers: { 'X-Requested-With': 'sweety' } });
     expect(response.status()).toBe(201);
   }

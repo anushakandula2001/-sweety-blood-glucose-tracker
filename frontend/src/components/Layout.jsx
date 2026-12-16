@@ -5,7 +5,7 @@ import { useEditor } from '../context/editor.js';
 import { useConnected } from '../hooks/useConnection.js';
 import { useLogOut } from '../hooks/useLogOut.js';
 import { Brand } from './Brand.jsx';
-import { GROUPS, MAIN_PAGES, MORE_PAGES, SETTINGS } from './pages.js';
+import { DOCTOR_PAGES, GROUPS, MAIN_PAGES, MORE_PAGES, SETTINGS } from './pages.js';
 
 function PageLink({ to, label, icon: Icon, active }) {
   return (
@@ -21,12 +21,15 @@ const initials = (name) => {
   return [words[0], ...words.slice(1).slice(-1)].map((word) => [...word][0].toUpperCase()).join('');
 };
 
+/** The frame around every page: navigation for a patient, or the shorter one for a doctor. */
 export function Layout() {
   const { user } = useAuth();
   const { add } = useEditor();
   const connected = useConnected();
   const { pathname } = useLocation();
   const logOut = useLogOut();
+  const isDoctor = user.role === 'doctor';
+  const groups = isDoctor ? [{ title: 'Follow', pages: DOCTOR_PAGES }] : GROUPS;
 
   return (
     <div className="shell">
@@ -36,12 +39,14 @@ export function Layout() {
 
       <header className="sidebar">
         <Brand />
-        <button type="button" className="button sidebar-add" onClick={() => add()}>
-          <Plus aria-hidden="true" />
-          Add reading
-        </button>
+        {!isDoctor && (
+          <button type="button" className="button sidebar-add" onClick={() => add()}>
+            <Plus aria-hidden="true" />
+            Add reading
+          </button>
+        )}
         <nav aria-label="Main">
-          {GROUPS.map(({ title, pages }) => (
+          {groups.map(({ title, pages }) => (
             <div key={title} role="group" aria-label={title}>
               <span className="nav-title" aria-hidden="true">
                 {title}
@@ -76,23 +81,29 @@ export function Layout() {
           {!connected && (
             <p>
               <CloudOff aria-hidden="true" />
-              Sweety cannot reach the internet. You can still add readings; they are saved to your account later.
+              Sweety cannot reach the internet.{!isDoctor && ' You can still add readings; they are saved to your account later.'}
             </p>
           )}
         </div>
         <Outlet />
-        <footer>Sweety keeps records and is not medical advice. Follow the plan agreed with your care team.</footer>
+        <footer>Sweety keeps records and is not medical advice.{!isDoctor && ' Follow the plan agreed with your care team.'}</footer>
       </main>
 
-      <nav className="tabbar" aria-label="Main, bottom">
-        {MAIN_PAGES.slice(0, 2).map((page) => (
-          <PageLink key={page.to} {...page} />
-        ))}
-        <button type="button" className="tabbar-add" aria-label="Add reading" onClick={() => add()}>
-          <Plus aria-hidden="true" />
-        </button>
-        <PageLink {...MAIN_PAGES[2]} />
-        <PageLink to="/menu" label="Menu" icon={Menu} active={pathname === '/menu' || MORE_PAGES.some(({ to }) => to === pathname)} />
+      <nav className={`tabbar ${isDoctor ? 'tabbar-short' : ''}`} aria-label="Main, bottom">
+        {isDoctor ? (
+          [...DOCTOR_PAGES, SETTINGS].map(({ to, label, icon }) => <PageLink key={to} to={to} label={label} icon={icon} />)
+        ) : (
+          <>
+            {MAIN_PAGES.slice(0, 2).map((page) => (
+              <PageLink key={page.to} {...page} />
+            ))}
+            <button type="button" className="tabbar-add" aria-label="Add reading" onClick={() => add()}>
+              <Plus aria-hidden="true" />
+            </button>
+            <PageLink {...MAIN_PAGES[2]} />
+            <PageLink to="/menu" label="Menu" icon={Menu} active={pathname === '/menu' || MORE_PAGES.some(({ to }) => to === pathname)} />
+          </>
+        )}
       </nav>
     </div>
   );

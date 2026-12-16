@@ -465,6 +465,85 @@ describe('experiments', () => {
   });
 });
 
+describe('doctors', () => {
+  const doctor = { ...USER, id: 'd1', fullName: 'Dr Mehta', email: 'mehta@example.com', role: 'doctor' };
+  const patient = { id: 'p1', fullName: 'Asha Rao', timezone: USER.timezone, unit: 'mmol/L', targetLow: 70, targetHigh: 180 };
+
+  it('choose their patient and read the reports in the patient’s own unit', async () => {
+    const { user } = start('/', {
+      'GET /auth/me': { user: doctor },
+      'GET /doctor/patients': { patients: [{ ...patient, latestReading: { date: today, slot: 'after_lunch', value: 190 } }] },
+      'GET /doctor/patients/p1': { patient },
+      'GET /doctor/patients/p1/reports/daily': reportOf('daily', [sample('a', 101, '00:01', 'after_lunch')]),
+      'GET /doctor/patients/p1/reports/month-to-date': reportOf('month-to-date', []),
+    });
+    const link = await screen.findByRole('link', { name: /^Asha Rao.*Latest: 10.5 mmol\/L, after lunch.*High/ });
+    expect(screen.queryByRole('button', { name: 'Add reading' })).not.toBeInTheDocument();
+    await user.click(link);
+    expect(await screen.findByRole('heading', { name: 'Asha Rao', level: 1 })).toBeInTheDocument();
+    const summary = await screen.findByRole('region', { name: 'Summary' });
+    expect(within(summary).getByText('Average').nextElementSibling).toHaveTextContent('5.6 mmol/L');
+    expect(screen.queryByRole('link', { name: 'Export CSV' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Month to date' }));
+    expect(await screen.findByText('No readings were recorded in this period.')).toBeInTheDocument();
+  });
+
+  it('are told how to get their first patient', async () => {
+    start('/history', { 'GET /auth/me': { user: doctor }, 'GET /doctor/patients': { patients: [] } });
+    expect(await screen.findByText('No patient has added you yet.')).toBeInTheDocument(); // there is no history for a doctor
+    expect(screen.getByText('mehta@example.com')).toBeInTheDocument();
+  });
+
+  it('register as a doctor and skip the glucose settings', async () => {
+    const sent = [];
+    const { user } = start('/register', {
+      'GET /auth/me': loggedOut,
+      'POST /auth/register': (body) => {
+        sent.push(body);
+        return { user: doctor };
+      },
+      'GET /doctor/patients': { patients: [] },
+    });
+    await user.click(await screen.findByRole('radio', { name: 'I am a doctor' }));
+    await user.type(screen.getByLabelText('Full name'), 'Dr Mehta');
+    await user.type(screen.getByLabelText('Email'), 'mehta@example.com');
+    await user.type(screen.getByLabelText('Password'), 'correct horse battery');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByRole('heading', { name: 'Your patients' })).toBeInTheDocument();
+    expect(sent[0]).toMatchObject({ role: 'doctor', email: 'mehta@example.com' });
+  });
+
+  it('are added and removed by the patient', async () => {
+    let doctors = [];
+    const { user } = start('/share', {
+      'GET /auth/me': { user: USER },
+      'GET /visit/questions': { questions: [] },
+      'GET /visit/links': { links: [] },
+      'GET /visit?days=30': { visit: { kind: 'doctor', report: reportOf('range', []).report } },
+      'GET /account/doctors': () => ({ doctors }),
+      'POST /account/doctors': ({ email }) => {
+        if (email !== doctor.email) return failure(404, 'DOCTOR_NOT_FOUND', 'No doctor account', { email: 'No doctor account uses this email address.' });
+        doctors = [{ id: 'd1', fullName: 'Dr Mehta', email }];
+        return { doctor: doctors[0] };
+      },
+      'DELETE /account/doctors/d1': () => {
+        doctors = [];
+        return { status: 204 };
+      },
+    });
+    const email = await screen.findByLabelText('Your doctor’s email');
+    await user.type(email, 'wrong@example.com');
+    await user.click(screen.getByRole('button', { name: 'Give access' }));
+    expect(await screen.findByText('No doctor account uses this email address.')).toBeInTheDocument();
+    await user.clear(email);
+    await user.type(email, doctor.email);
+    await user.click(screen.getByRole('button', { name: 'Give access' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove Dr Mehta' }));
+    await user.click(screen.getByRole('button', { name: 'Remove access' }));
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Dr Mehta' })).not.toBeInTheDocument());
+  });
+});
+
 describe('a shared page', () => {
   const route = { 'GET /auth/me': loggedOut };
 

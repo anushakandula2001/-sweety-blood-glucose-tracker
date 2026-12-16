@@ -148,7 +148,7 @@ function DeleteAccountDialog({ onClose }) {
     <Dialog title="Delete your account?" onClose={onClose}>
       <form onSubmit={form.onSubmit} noValidate>
         {form.formError && <Alert>{form.formError}</Alert>}
-        <p>Your account and all your readings will be permanently deleted. This cannot be undone.</p>
+        <p>{user.role === 'doctor' ? 'Your account' : 'Your account and all your readings'} will be permanently deleted. This cannot be undone.</p>
         <Field label="Enter your password to confirm" type="password" autoComplete="current-password" {...form.field('password')} />
         <div className="dialog-actions">
           <button type="button" className="button button-secondary" onClick={onClose}>
@@ -173,6 +173,7 @@ export function SettingsPage() {
   const { user } = useAuth();
   const [theme, setTheme] = useTheme();
   const logOut = useLogOut();
+  const isDoctor = user.role === 'doctor';
   const [deleting, setDeleting] = useState(false);
   return (
     <>
@@ -191,15 +192,19 @@ export function SettingsPage() {
           <TextSizeChoice />
           <Choice label="Theme" options={THEMES} value={theme} onChange={setTheme} />
         </Section>
-        <Section icon={Droplet} title="Glucose" description="Your unit, target range and daily plan, used on every screen.">
-          <PreferencesForm submitLabel="Save preferences" onSaved={() => toast.success('Preferences saved')} />
-        </Section>
-        <Section icon={Bell} title="Reminders" description="Daily alerts for the checks in your plan.">
-          <Reminders />
-        </Section>
-        <Section id="medicines" icon={Pill} title="Medicines" description="Tick them off on Today. Your doctor’s summary shows how often.">
-          <MedicineList />
-        </Section>
+        {!isDoctor && (
+          <>
+            <Section icon={Droplet} title="Glucose" description="Your unit, target range and daily plan, used on every screen.">
+              <PreferencesForm submitLabel="Save preferences" onSaved={() => toast.success('Preferences saved')} />
+            </Section>
+            <Section icon={Bell} title="Reminders" description="Daily alerts for the checks in your plan.">
+              <Reminders />
+            </Section>
+            <Section id="medicines" icon={Pill} title="Medicines" description="Tick them off on Today. Your doctor’s summary shows how often.">
+              <MedicineList />
+            </Section>
+          </>
+        )}
         <Section icon={Smartphone} title="On your home screen" description="Opens like an app, also without internet.">
           <Install />
         </Section>
@@ -209,11 +214,13 @@ export function SettingsPage() {
         <Section icon={LockKeyhole} title="Password" description="Changing it logs out your other devices.">
           <PasswordForm />
         </Section>
-        <Section icon={FolderLock} title="Your data" description="It belongs to you. Take it with you, or remove it.">
-          <a className="button button-secondary" href="/api/readings/export" download>
-            <Download aria-hidden="true" />
-            Export all readings (CSV)
-          </a>
+        <Section icon={FolderLock} title="Your data" description={isDoctor ? 'Your patients keep theirs.' : 'It belongs to you. Take it with you, or remove it.'}>
+          {!isDoctor && (
+            <a className="button button-secondary" href="/api/readings/export" download>
+              <Download aria-hidden="true" />
+              Export all readings (CSV)
+            </a>
+          )}
           <button type="button" className="button button-quiet text-danger" onClick={() => setDeleting(true)}>
             Delete account…
           </button>

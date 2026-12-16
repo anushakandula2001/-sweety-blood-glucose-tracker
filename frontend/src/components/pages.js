@@ -1,4 +1,4 @@
-import { Apple, CalendarDays, ClipboardList, House, Lightbulb, Settings, Stethoscope } from 'lucide-react';
+import { Apple, CalendarDays, ClipboardList, House, Lightbulb, Settings, Stethoscope, Users } from 'lucide-react';
 
 const TODAY = { to: '/', label: 'Today', icon: House };
 const HISTORY = { to: '/history', label: 'History', icon: CalendarDays };
@@ -7,6 +7,9 @@ const EXPERIMENTS = { to: '/experiments', label: 'Experiments', icon: Apple, des
 const REPORTS = { to: '/reports', label: 'Reports', icon: ClipboardList, description: 'Daily and monthly figures' };
 const SHARE = { to: '/share', label: 'Doctor and family', icon: Stethoscope, description: 'Prepare a visit, or let someone follow along' };
 export const SETTINGS = { to: '/settings', label: 'Settings', icon: Settings, description: 'Text size, target range, medicines, account' };
+
+/** A doctor has only these and Settings. */
+export const DOCTOR_PAGES = [{ to: '/', label: 'Patients', icon: Users }];
 
 /** The sidebar. */
 export const GROUPS = [
