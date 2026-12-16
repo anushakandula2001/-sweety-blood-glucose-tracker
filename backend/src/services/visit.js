@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { addDays, localDateTime } from '../lib/dates.js';
 import { AppError, notFound } from '../lib/errors.js';
-import { findHabits, findPatterns, summarizeMoments } from './insights.js';
+import { findHabits, findPatterns, summarizeSlots } from './insights.js';
 import { buildReport } from './reports.js';
 import { USER_COLUMNS } from './users.js';
 
@@ -38,13 +38,13 @@ export function createVisitService(pool, now, { readings, experiments, medicatio
       medications.summarize(user, period),
       listQuestions(user.id),
     ]);
-    const byContext = summarizeMoments(report.readings, user);
+    const bySlot = summarizeSlots(report.readings, user);
     return {
       kind: 'doctor',
       patient: patientOf(user),
       report,
-      byContext,
-      patterns: findPatterns(byContext, report.summary),
+      bySlot,
+      patterns: findPatterns(bySlot, report.summary),
       habits: findHabits(report.readings),
       experiments: allExperiments
         .filter(({ conclusion }) => conclusion)

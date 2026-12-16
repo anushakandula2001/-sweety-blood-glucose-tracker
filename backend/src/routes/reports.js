@@ -8,7 +8,7 @@ import { buildReport } from '../services/reports.js';
 const PERIODS = {
   daily: (date) => ({ from: date, to: date }),
   'month-to-date': monthToDate,
-  'previous-month': previousMonth,
+  monthly: previousMonth,
 };
 
 export function reportRoutes({ readings, now }) {
@@ -19,7 +19,7 @@ export function reportRoutes({ readings, now }) {
     router.get(`/${type}`, async (req, res) => {
       const today = localDateTime(req.user.timezone, now()).date;
       const { date = today } = parse(reportQuery, req.query);
-      if (date > today) throw invalid({ date: 'The date cannot be in the future.' });
+      if (date > today) throw invalid({ date: 'Date cannot be in the future.' });
       const period = periodFor(date);
       res.json({ report: buildReport(type, period, await readings.listRange(req.user.id, period), req.user) });
     });

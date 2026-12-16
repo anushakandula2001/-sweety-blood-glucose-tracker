@@ -2,6 +2,7 @@
 import { loadConfig } from './config.js';
 import { createPool } from './db.js';
 import { addDays, localDateTime } from './lib/dates.js';
+import { SLOTS, USUAL_TIMES } from './lib/slots.js';
 import { migrate } from './migrate.js';
 import { createExperimentService } from './services/experiments.js';
 import { createMedicationService } from './services/medications.js';
@@ -12,13 +13,8 @@ import { createVisitService } from './services/visit.js';
 const EMAIL = 'demo@sweety.example';
 const PASSWORD = 'sweety demo account';
 const DAYS = 100;
-const PLAN = [
-  { time: '07:00', context: 'fasting' },
-  { time: '13:00', context: 'before_meal' },
-  { time: '20:30', context: 'after_meal' },
-  { time: '22:30', context: 'bedtime' },
-];
-const TYPICAL = { fasting: 108, before_meal: 118, after_meal: 168, bedtime: 136 };
+const PLAN = SLOTS.map((slot) => ({ slot, time: USUAL_TIMES[slot] }));
+const TYPICAL = { morning: 108, after_breakfast: 152, after_lunch: 165, after_dinner: 146 };
 const NOTES = ['Walked for 30 minutes after dinner', 'Slept badly', 'Ate out with friends', 'Skipped the afternoon snack'];
 
 const config = loadConfig();
@@ -29,17 +25,17 @@ if (config.production) {
 
 const pool = createPool(config);
 const now = () => new Date();
-// Meals tried out on past days: [days ago, time, rise after the meal], one list per condition.
+// Breakfasts tried out on past days: [days ago, time of the first check, rise after the meal], one list per condition.
 const EXPERIMENTS = [
   {
     title: 'Does a walk after eating help?',
     conditionA: 'Same meal, no walk',
     conditionB: 'Same meal, then a walk',
     tries: 3,
-    a: [[24, '13:05', 71], [20, '13:10', 64], [16, '12:55', 78]],
-    b: [[22, '13:00', 33], [18, '13:15', 41], [14, '13:05', 29]],
+    a: [[24, '07:35', 71], [20, '07:40', 64], [16, '07:25', 78]],
+    b: [[22, '07:30', 33], [18, '07:45', 41], [14, '07:35', 29]],
   },
-  { title: 'What does rice do to me?', conditionA: 'A meal with rice', conditionB: null, tries: 3, a: [[9, '13:00', 68], [6, '13:10', 82]], b: [] },
+  { title: 'What does rice do to me?', conditionA: 'A breakfast with rice', conditionB: null, tries: 3, a: [[9, '07:30', 68], [6, '07:40', 82]], b: [] },
 ];
 const TRIAL_DAYS = new Set(EXPERIMENTS.flatMap(({ a, b }) => [...a, ...b].map(([ago]) => ago)));
 const jitter = (spread) => (Math.random() + Math.random() - 1) * spread;
@@ -58,18 +54,18 @@ try {
   for (let ago = DAYS; ago >= 0; ago -= 1) {
     const date = addDays(clock.date, -ago);
     const improvement = (ago / DAYS) * 26; // the averages come down over time, so trends have something to show
-    for (const { time, context } of PLAN) {
+    for (const { time, slot } of PLAN) {
       // These two come from the experiment on such a day.
-      if (TRIAL_DAYS.has(ago) && (context === 'before_meal' || context === 'after_meal')) continue;
+      if (TRIAL_DAYS.has(ago) && (slot === 'morning' || slot === 'after_breakfast')) continue;
       if (Math.random() < 0.18 && ago > 9) continue; // some checks are missed
       const [hour, minute] = time.split(':').map(Number);
       const total = hour * 60 + minute + Math.round(jitter(25));
       const at = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
       if (ago === 0 && at > clock.time) continue;
-      const tags = context === 'after_meal' && Math.random() < 0.35 ? ['active'] : [];
-      const value = Math.round(Math.max(52, TYPICAL[context] + improvement + jitter(62) - tags.length * 38));
+      const tags = slot !== 'morning' && Math.random() < 0.35 ? ['active'] : [];
+      const value = Math.round(Math.max(52, TYPICAL[slot] + improvement + jitter(62) - tags.length * 38));
       const notes = Math.random() < 0.08 ? NOTES[Math.floor(Math.random() * NOTES.length)] : null;
-      await readings.create(user, { value, date, time: at, context, notes, tags });
+      await readings.create(user, { value, date, time: at, slot, notes, tags });
       count += 1;
     }
   }
@@ -81,9 +77,9 @@ try {
       for (const [ago, time, rise] of trials) {
         const start = Math.round(110 + jitter(14));
         const check = { date: addDays(clock.date, -ago), notes: null, tags: [] };
-        const before = await readings.create(user, { ...check, value: start, time, context: 'before_meal' });
+        const before = await readings.create(user, { ...check, value: start, time, slot: 'morning' });
         const later = `${String(Number(time.slice(0, 2)) + 2).padStart(2, '0')}${time.slice(2)}`;
-        const after = await readings.create(user, { ...check, value: start + rise, time: later, context: 'after_meal' });
+        const after = await readings.create(user, { ...check, value: start + rise, time: later, slot: 'after_breakfast' });
         // Straight into the table, because the service only starts tries with a recent reading.
         await pool.query(
           'INSERT INTO trials (experiment_id, condition, before_reading_id, after_reading_id) VALUES ($1, $2, $3, $4)',

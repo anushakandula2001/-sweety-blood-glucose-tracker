@@ -49,7 +49,7 @@ export const reading = (overrides = {}) => ({
   value: 110,
   date: '2025-06-15',
   time: '08:00',
-  context: 'fasting',
+  slot: 'morning',
   notes: '',
   ...overrides,
 });

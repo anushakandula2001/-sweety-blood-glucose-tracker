@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { addDays, isValidTimeZone } from './dates.js';
 import { passwordFits } from './password.js';
+import { SLOTS } from './slots.js';
 
-export const CONTEXTS = ['fasting', 'before_meal', 'after_meal', 'bedtime', 'other'];
 export const TAGS = ['active', 'large_meal', 'sweet_food', 'poor_sleep', 'stress', 'unwell'];
-export const GLUCOSE_MIN = 20;
+export const GLUCOSE_MIN = 40;
 export const GLUCOSE_MAX = 600;
 
 // PostgreSQL text cannot hold NUL.
@@ -42,7 +42,7 @@ export const changePasswordBody = z.strictObject({ currentPassword: existingPass
 export const deleteAccountBody = z.strictObject({ password: existingPassword });
 
 const time = z.string({ error: 'Enter a time.' }).regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a valid time (HH:MM).');
-const context = z.enum(CONTEXTS, { error: 'Choose when the reading was taken.' });
+const slot = z.enum(SLOTS, { error: 'Choose when the reading was taken.' });
 
 const target = (min, max) => {
   const message = `Enter a target from ${min} to ${max} mg/dL.`;
@@ -54,9 +54,10 @@ export const preferencesBody = z
     targetLow: target(50, 130),
     targetHigh: target(100, 300),
     plan: z
-      .array(z.strictObject({ time, context }))
+      .array(z.strictObject({ time, slot }))
       .max(4, 'Plan up to four checks a day.')
       .refine((checks) => new Set(checks.map((check) => check.time)).size === checks.length, 'Each check needs its own time.')
+      .refine((checks) => new Set(checks.map((check) => check.slot)).size === checks.length, 'Plan one check for each time of the day.')
       .transform((checks) => checks.toSorted((a, b) => a.time.localeCompare(b.time))),
   })
   .refine(({ targetLow, targetHigh }) => targetLow < targetHigh, {
@@ -64,12 +65,12 @@ export const preferencesBody = z
     message: 'The top of the range must be above the bottom.',
   });
 
-const range = `Enter a whole number from ${GLUCOSE_MIN} to ${GLUCOSE_MAX} mg/dL.`;
+const range = `Value must be between ${GLUCOSE_MIN} and ${GLUCOSE_MAX} mg/dl.`;
 export const readingBody = z.strictObject({
-  value: z.number({ error: range }).int(range).min(GLUCOSE_MIN, range).max(GLUCOSE_MAX, range),
+  value: z.number({ error: ({ input }) => (input == null ? 'Please enter a glucose value.' : range) }).int(range).min(GLUCOSE_MIN, range).max(GLUCOSE_MAX, range),
   date,
-  time,
-  context,
+  slot,
+  time: time.optional(), // without it: now for today, the slot's usual time for a past day
   notes: z
     .string()
     .trim()
@@ -93,10 +94,10 @@ export const readingsQuery = z
   .strictObject({
     from: date.optional(),
     to: date.optional(),
-    context: context.optional(),
+    slot: slot.optional(),
     status: z.enum(['low', 'inRange', 'high']).optional(),
     page: z.coerce.number().int().min(1).max(100000).default(1),
-    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
   })
   .refine(inOrder, orderError);
 export const reportQuery = z.strictObject({ date: date.optional() });

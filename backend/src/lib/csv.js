@@ -1,6 +1,6 @@
 import { MGDL_PER_MMOL, statusOf } from './glucose.js';
+import { SLOT_NAMES } from './slots.js';
 
-const CONTEXT_NAMES = { fasting: 'Fasting', before_meal: 'Before a meal', after_meal: 'After a meal', bedtime: 'Bedtime', other: 'Other' };
 const TAG_NAMES = {
   active: 'Was active',
   large_meal: 'Large meal',
@@ -27,7 +27,7 @@ export function toCsv(readings, user) {
       reading.value,
       (reading.value / MGDL_PER_MMOL).toFixed(1),
       STATUS_NAMES[statusOf(reading.value, user)],
-      CONTEXT_NAMES[reading.context],
+      SLOT_NAMES[reading.slot],
       reading.tags.map((tag) => TAG_NAMES[tag]).join('; '),
       reading.notes,
     ]),

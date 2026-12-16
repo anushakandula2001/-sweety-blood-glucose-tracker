@@ -12,16 +12,16 @@ beforeAll(async () => {
 beforeEach(async () => {
   await reset(pool);
   ({ agent } = await registeredClient(app));
-  for (const [date, time, value] of [
+  for (const [date, time, value, slot = 'morning'] of [
     ['2025-04-30', '23:59', 500], // just outside the previous month
     ['2025-05-01', '00:00', 60],
     ['2025-05-31', '23:59', 200],
     ['2025-06-01', '00:00', 100],
     ['2025-06-14', '09:00', 150],
-    ['2025-06-15', '09:00', 190],
+    ['2025-06-15', '09:00', 190, 'after_breakfast'],
     ['2025-06-15', '07:00', 65],
   ]) {
-    await agent.post('/api/readings').send(reading({ date, time, value })).expect(201);
+    await agent.post('/api/readings').send(reading({ date, time, value, slot })).expect(201);
   }
 });
 afterAll(() => pool?.end());
@@ -50,10 +50,22 @@ describe('reports', () => {
     expect(mtd.summary).toMatchObject({ count: 2, average: 125 });
   });
 
-  it('previous month: the whole month and nothing around it', async () => {
-    const previous = await report('previous-month');
+  it('monthly: the whole previous month and nothing around it', async () => {
+    const previous = await report('monthly');
     expect(previous).toMatchObject({ from: '2025-05-01', to: '2025-05-31' });
     expect(previous.summary).toMatchObject({ count: 2, minimum: 60, maximum: 200, average: 130 });
+  });
+
+  it('follow a selected date, as in the assignment', async () => {
+    const later = createTestApp(pool, { now: () => new Date('2026-10-20T14:00:00Z') });
+    const { agent: patient } = await registeredClient(later);
+    const periodOf = async (type) => {
+      const { from, to } = (await patient.get(`/api/reports/${type}?date=2026-10-15`).expect(200)).body.report;
+      return [from, to];
+    };
+    expect(await periodOf('daily')).toEqual(['2026-10-15', '2026-10-15']);
+    expect(await periodOf('month-to-date')).toEqual(['2026-10-01', '2026-10-15']);
+    expect(await periodOf('monthly')).toEqual(['2026-09-01', '2026-09-30']);
   });
 
   it('returns nulls for a period without readings', async () => {

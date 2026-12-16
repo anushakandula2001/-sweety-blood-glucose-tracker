@@ -25,37 +25,39 @@ afterAll(() => pool?.end());
 const add = (overrides, as = agent) => as.post('/api/readings').send(reading(overrides));
 
 describe('lessons', () => {
-  const item = (id, date, time, context, value) => ({ id, date, time, context, value });
+  const item = (id, date, time, slot, value) => ({ id, date, time, slot, value });
 
-  it('shows the change since before the meal', () => {
-    const before = item('b', '2025-06-15', '12:00', 'before_meal', 110);
-    expect(findLesson(item('a', '2025-06-15', '14:00', 'after_meal', 165), [before])).toEqual({ type: 'meal', change: 55, before: 110, time: '12:00' });
+  it('shows what breakfast did', () => {
+    const before = item('b', '2025-06-15', '07:00', 'morning', 110);
+    expect(findLesson(item('a', '2025-06-15', '09:00', 'after_breakfast', 165), [before])).toEqual({ type: 'meal', change: 55, before: 110, time: '07:00' });
   });
 
   it('otherwise compares with what is usual at that moment, leaving itself and later readings out', () => {
-    const history = [100, 110, 120, 110, 110].map((value, i) => item(`h${i}`, `2025-06-0${i + 1}`, '07:00', 'fasting', value));
-    const current = item('x', '2025-06-10', '07:00', 'fasting', 128);
-    const later = item('y', '2025-06-10', '09:00', 'fasting', 400);
-    expect(findLesson(current, [...history, current, later])).toEqual({ type: 'usual', context: 'fasting', usual: 110, difference: 18, count: 5 });
+    const history = [100, 110, 120, 110, 110].map((value, i) => item(`h${i}`, `2025-06-0${i + 1}`, '07:00', 'morning', value));
+    const current = item('x', '2025-06-10', '07:00', 'morning', 128);
+    const later = item('y', '2025-06-10', '09:00', 'morning', 400);
+    expect(findLesson(current, [...history, current, later])).toEqual({ type: 'usual', slot: 'morning', usual: 110, difference: 18, count: 5 });
   });
 
   it('says how many readings are still needed instead of guessing', async () => {
-    expect((await add().expect(201)).body.lesson).toEqual({ type: 'learning', context: 'fasting', needed: 5 });
+    expect((await add().expect(201)).body.lesson).toEqual({ type: 'learning', slot: 'morning', needed: 5 });
   });
 
-  it('points to the moment that is checked least', () => {
-    const many = (context) => Array.from({ length: 4 }, () => ({ context }));
-    expect(findGap([...many('fasting'), ...many('before_meal'), ...many('bedtime')])).toMatchObject({ context: 'after_meal', count: 0 });
-    expect(findGap(['fasting', 'before_meal', 'bedtime', 'after_meal'].flatMap(many))).toBeNull();
+  it('points to the slot that is checked least, if it is still free today', () => {
+    const many = (slot) => Array.from({ length: 4 }, () => ({ slot }));
+    const recent = [...many('morning'), ...many('after_dinner'), { slot: 'after_breakfast' }];
+    expect(findGap(recent)).toMatchObject({ slot: 'after_lunch', count: 0 });
+    expect(findGap(recent, ['after_breakfast', 'after_dinner'])).toMatchObject({ slot: 'after_breakfast', count: 1 });
+    expect(findGap(['morning', 'after_lunch', 'after_dinner', 'after_breakfast'].flatMap(many))).toBeNull();
   });
 });
 
 describe('habits', () => {
-  const list = (count, context, value, tags) => Array.from({ length: count }, () => ({ context, value, tags }));
+  const list = (count, slot, value, tags) => Array.from({ length: count }, () => ({ slot, value, tags }));
 
-  it('compares only within the same moment of the day, and only with enough readings', () => {
-    const readings = [...list(4, 'after_meal', 140, ['active']), ...list(6, 'after_meal', 175, []), ...list(9, 'fasting', 90, ['active'])];
-    expect(findHabits(readings)).toEqual([{ context: 'after_meal', tag: 'active', difference: -35, count: 4, others: 6 }]);
+  it('compares only within the same slot, and only with enough readings', () => {
+    const readings = [...list(4, 'after_breakfast', 140, ['active']), ...list(6, 'after_breakfast', 175, []), ...list(9, 'morning', 90, ['active'])];
+    expect(findHabits(readings)).toEqual([{ slot: 'after_breakfast', tag: 'active', difference: -35, count: 4, others: 6 }]);
     expect(findHabits(readings.slice(1))).toEqual([]);
   });
 
@@ -73,7 +75,7 @@ describe('sending a reading twice', () => {
     const [first, second] = await Promise.all([add({ clientId }), add({ clientId })]);
     expect([first.status, second.status]).toEqual([201, 201]);
     expect(first.body.reading.id).toBe(second.body.reading.id);
-    for (let i = 0; i < 3; i++) await add().expect(201);
+    for (const slot of ['after_breakfast', 'after_lunch', 'after_dinner']) await add({ slot }).expect(201);
     await add({ clientId }).expect(201);
     await add().expect(409);
   });
@@ -88,8 +90,8 @@ describe('sending a reading twice', () => {
 describe('experiments', () => {
   const create = async (body) =>
     (await agent.post('/api/experiments').send({ title: 'What does rice do?', conditionA: 'Rice', ...body }).expect(201)).body.experiment;
-  const before = (value, time) => reading({ value, time, context: 'before_meal' });
-  const after = (value, time) => reading({ value, time, context: 'after_meal' });
+  const before = (value, time) => reading({ value, time, slot: 'morning' });
+  const after = (value, time) => reading({ value, time, slot: 'after_breakfast' });
 
   it('runs a try from the first check to the second', async () => {
     const { id } = await create();
@@ -113,12 +115,15 @@ describe('experiments', () => {
 
   it('can use readings that are already saved, once', async () => {
     const { id } = await create();
-    const first = (await add({ value: 100, time: '12:30', context: 'before_meal' })).body.reading.id;
-    const second = (await add({ value: 150, time: '14:30', context: 'after_meal' })).body.reading.id;
+    const first = (await add({ value: 100, time: '12:30', slot: 'morning' })).body.reading.id;
+    const second = (await add({ value: 150, time: '14:30', slot: 'after_breakfast' })).body.reading.id;
     const started = await agent.post(`/api/experiments/${id}/trials`).send({ condition: 'a', readingId: first }).expect(201);
     const trial = started.body.experiment.trials[0].id;
-    await agent.put(`/api/experiments/${id}/trials/${trial}/after`).send({ readingId: first }).expect(404);
-    await agent.put(`/api/experiments/${id}/trials/${trial}/after`).send({ readingId: second }).expect(200);
+    const dinner = (await add({ value: 150, time: '14:40', slot: 'after_dinner' })).body.reading.id;
+    const url = `/api/experiments/${id}/trials/${trial}/after`;
+    await agent.put(url).send({ readingId: first }).expect(404);
+    expect((await agent.put(url).send({ readingId: dinner }).expect(400)).body.error.fields.slot).toBe('The second check is your After breakfast reading.');
+    await agent.put(url).send({ readingId: second }).expect(200);
     await agent.post(`/api/experiments/${id}/trials`).send({ condition: 'a', readingId: second }).expect(404);
   });
 
@@ -129,12 +134,16 @@ describe('experiments', () => {
     expect((await agent.get('/api/readings')).body.total).toBe(1);
   });
 
-  it('stays inside the four readings a day', async () => {
+  it('needs the slots before and after one meal', async () => {
     const { id } = await create();
-    for (const time of ['08:00', '09:00', '10:00']) await add({ time }).expect(201);
+    await add({ slot: 'after_breakfast' }).expect(201);
     const response = await agent.post(`/api/experiments/${id}/trials`).send({ condition: 'a', reading: before(110, '14:50') }).expect(409);
     expect(response.body.error.code).toBe('NO_ROOM_FOR_TRIAL');
-    expect((await agent.get('/api/readings')).body.total).toBe(3);
+    const late = { ...before(110, '14:50'), slot: 'after_dinner' };
+    expect((await agent.post(`/api/experiments/${id}/trials`).send({ condition: 'a', reading: late }).expect(400)).body.error.fields).toHaveProperty('slot');
+    expect((await agent.get('/api/readings')).body.total).toBe(1); // neither attempt left a reading behind
+    const lunch = { ...before(110, '14:50'), slot: 'after_lunch' };
+    await agent.post(`/api/experiments/${id}/trials`).send({ condition: 'a', reading: lunch }).expect(201);
   });
 
   it('keeps the readings when a try is removed, and drops the try with its first reading', async () => {
@@ -144,8 +153,8 @@ describe('experiments', () => {
     const one = await start();
     await agent.delete(`/api/experiments/${id}/trials/${one.experiment.trials[0].id}`).expect(204);
     expect((await agent.get('/api/readings')).body.total).toBe(1);
-    const two = await start();
-    await agent.delete(`/api/readings/${two.reading.id}`).expect(204);
+    await agent.post(`/api/experiments/${id}/trials`).send({ condition: 'a', readingId: one.reading.id }).expect(201);
+    await agent.delete(`/api/readings/${one.reading.id}`).expect(204);
     expect((await agent.get('/api/experiments')).body.experiments[0].trials).toEqual([]);
   });
 

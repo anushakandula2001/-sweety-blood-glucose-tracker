@@ -1,12 +1,13 @@
 import { withTransaction } from '../db.js';
 import { localDateTime, minutesBetween } from '../lib/dates.js';
 import { AppError, invalid, notFound } from '../lib/errors.js';
-import { MAX_READINGS_PER_DAY } from './readings.js';
+import { nextSlot, SLOT_NAMES } from '../lib/slots.js';
 
 // Glucose usually peaks one to two hours after eating; the second check is suggested at two hours.
 export const DUE_MINUTES = 120;
 const MIN_GAP = 60;
 const MAX_GAP = 240;
+const isRightGap = (minutes) => minutes >= MIN_GAP && minutes <= MAX_GAP;
 // A low must be treated and a very high value needs attention, so neither can start a try.
 const SAFE_START = { min: 70, max: 250 };
 const MIN_COMPLETE = 2;
@@ -37,7 +38,7 @@ export function conclude(a, b) {
 function describeTrial({ id, condition, before, after }, clock) {
   const minutes = after && minutesBetween(before, after);
   let state;
-  if (after) state = minutes >= MIN_GAP && minutes <= MAX_GAP ? 'complete' : 'unusable'; // a time was edited later
+  if (after) state = isRightGap(minutes) ? 'complete' : 'unusable'; // a time was edited later
   else state = minutesBetween(before, clock) > MAX_GAP ? 'missed' : 'waiting';
   return { id, condition, before, after, state, rise: after ? after.value - before.value : null };
 }
@@ -61,7 +62,7 @@ export function describeExperiment({ trials, ...experiment }, clock) {
 }
 
 const reading = (alias) =>
-  `json_build_object('id', ${alias}.id, 'date', ${alias}.reading_date, 'time', to_char(${alias}.reading_time, 'HH24:MI'), 'value', ${alias}.value_mgdl)`;
+  `json_build_object('id', ${alias}.id, 'date', ${alias}.reading_date, 'time', to_char(${alias}.reading_time, 'HH24:MI'), 'slot', ${alias}.slot, 'value', ${alias}.value_mgdl)`;
 
 export function createExperimentService(pool, now, readings) {
   const clockOf = (user) => localDateTime(user.timezone, now());
@@ -96,7 +97,7 @@ export function createExperimentService(pool, now, readings) {
   async function resolveReading(client, user, { reading: input, readingId }) {
     if (input) return readings.insert(client, user, input);
     const { rows } = await client.query(
-      `SELECT id, reading_date AS date, to_char(reading_time, 'HH24:MI') AS time, value_mgdl AS value
+      `SELECT id, reading_date AS date, to_char(reading_time, 'HH24:MI') AS time, slot, value_mgdl AS value
          FROM readings WHERE id = $1 AND user_id = $2
           AND NOT EXISTS (SELECT 1 FROM trials WHERE $1 IN (before_reading_id, after_reading_id))`,
       [readingId, user.id],
@@ -149,12 +150,19 @@ export function createExperimentService(pool, now, readings) {
         if (minutesBetween(first, clockOf(user)) > MAX_GAP) {
           throw invalid({ time: 'The first check must be from the last 4 hours.' });
         }
-        const { rows } = await client.query('SELECT count(*)::int AS count FROM readings WHERE user_id = $1 AND reading_date = $2', [
-          user.id,
-          first.date,
-        ]);
-        if (rows[0].count >= MAX_READINGS_PER_DAY) {
-          throw new AppError(409, 'NO_ROOM_FOR_TRIAL', 'A try needs two of your four daily readings, and today does not have two left. Try tomorrow.');
+        // A try is the two checks around one meal: the slot before it and the slot after it.
+        const after = nextSlot(first.slot);
+        if (!after) throw invalid({ slot: 'No meal follows an After dinner reading. Start a try before breakfast, lunch or dinner.' });
+        // If the second one is already recorded, it has to fit this try.
+        const { rows: taken } = await client.query(
+          `SELECT reading_date AS date, to_char(reading_time, 'HH24:MI') AS time,
+                  EXISTS (SELECT 1 FROM trials WHERE readings.id IN (before_reading_id, after_reading_id)) AS used
+             FROM readings WHERE user_id = $1 AND reading_date = $2 AND slot = $3`,
+          [user.id, first.date, after],
+        );
+        if (taken[0] && (taken[0].used || !isRightGap(minutesBetween(first, taken[0])))) {
+          const message = `The second check needs the ${SLOT_NAMES[after]} reading, and this day already has one. Try another meal or day.`;
+          throw new AppError(409, 'NO_ROOM_FOR_TRIAL', message);
         }
         const started = first.value >= SAFE_START.min && first.value <= SAFE_START.max;
         if (started) {
@@ -171,8 +179,10 @@ export function createExperimentService(pool, now, readings) {
         if (!trial) throw notFound('Try not found.');
         if (trial.after) throw new AppError(409, 'TRIAL_COMPLETE', 'This try already has its second check.');
         const second = await resolveReading(client, user, check);
+        const expected = nextSlot(trial.before.slot);
+        if (expected && second.slot !== expected) throw invalid({ slot: `The second check is your ${SLOT_NAMES[expected]} reading.` });
         const gap = minutesBetween(trial.before, second);
-        if (gap < MIN_GAP || gap > MAX_GAP) {
+        if (!isRightGap(gap)) {
           throw invalid({ time: `The second check must be 1 to 4 hours after the first one, at ${trial.before.time}.` });
         }
         await client.query('UPDATE trials SET after_reading_id = $2 WHERE id = $1', [trialId, second.id]);

@@ -80,15 +80,15 @@ describe('insights', () => {
     expect(estimateA1c({ count: 40, daysWithReadings: 13, average: 154 })).toBeNull();
   });
 
-  const entry = (context, count, average, low = 0, high = 0) => ({ context, count, average, low, high });
+  const entry = (slot, count, average, low = 0, high = 0) => ({ slot, count, average, low, high });
   it('reports patterns only when several readings support them', () => {
-    const quiet = [entry('fasting', 4, 100, 2), entry('before_meal', 5, 110), entry('after_meal', 4, 190, 0, 3)];
+    const quiet = [entry('after_dinner', 4, 100, 2), entry('morning', 5, 110), entry('after_breakfast', 4, 190, 0, 3)];
     expect(findPatterns(quiet, { count: 13, inRange: 8 })).toEqual([]);
-    const clear = [entry('fasting', 6, 80, 3), entry('before_meal', 5, 110), entry('after_meal', 6, 185.4, 0, 3)];
+    const clear = [entry('after_dinner', 6, 80, 3), entry('morning', 5, 110), entry('after_breakfast', 6, 185.4, 0, 3)];
     expect(findPatterns(clear, { count: 10, inRange: 7 })).toEqual([
-      { type: 'repeated_low', context: 'fasting', matching: 3, count: 6 },
-      { type: 'often_high', context: 'after_meal', matching: 3, count: 6 },
-      { type: 'meal_rise', difference: 75 },
+      { type: 'repeated_low', slot: 'after_dinner', matching: 3, count: 6 },
+      { type: 'often_high', slot: 'after_breakfast', matching: 3, count: 6 },
+      { type: 'breakfast_rise', difference: 75 },
       { type: 'mostly_in_range', matching: 7, count: 10 },
     ]);
   });

@@ -165,7 +165,7 @@ describe('account', () => {
       unit: 'mmol/L',
       targetLow: 80,
       targetHigh: 160,
-      plan: [{ time: '22:00', context: 'bedtime' }, { time: '07:00', context: 'fasting' }],
+      plan: [{ time: '22:00', slot: 'after_dinner' }, { time: '07:00', slot: 'morning' }],
     };
     await agent.put('/api/account/preferences').send(preferences).expect(200);
     const me = await agent.get('/api/auth/me').expect(200);
@@ -176,9 +176,10 @@ describe('account', () => {
     ['unit', { unit: 'g/L' }],
     ['targetLow', { targetLow: 40 }],
     ['targetHigh', { targetLow: 130, targetHigh: 120 }],
-    ['plan', { plan: Array.from({ length: 5 }, (_, i) => ({ time: `0${i}:00`, context: 'other' })) }],
-    ['plan', { plan: [{ time: '07:00', context: 'fasting' }, { time: '07:00', context: 'other' }] }],
-    ['plan.0.time', { plan: [{ time: '7am', context: 'fasting' }] }],
+    ['plan', { plan: Array.from({ length: 5 }, (_, i) => ({ time: `0${i}:00`, slot: 'morning' })) }],
+    ['plan', { plan: [{ time: '07:00', slot: 'morning' }, { time: '07:00', slot: 'after_lunch' }] }],
+    ['plan', { plan: [{ time: '07:00', slot: 'morning' }, { time: '08:00', slot: 'morning' }] }],
+    ['plan.0.time', { plan: [{ time: '7am', slot: 'morning' }] }],
   ])('rejects an invalid %s preference', async (field, changes) => {
     const { agent } = await registeredClient(app);
     const response = await agent
