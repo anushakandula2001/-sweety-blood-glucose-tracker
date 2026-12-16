@@ -1,7 +1,10 @@
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { createPool } from './db.js';
+import { startReminderJob } from './jobs/reminders.js';
 import { migrate } from './migrate.js';
+import { cacheConnection } from './redis.js';
+import { createReminderService } from './services/reminders.js';
 
 const config = loadConfig();
 const pool = createPool(config);
@@ -14,7 +17,13 @@ try {
   process.exit(1);
 }
 
-const { app, sessions } = createApp({ pool, config });
+const redis = config.redisUrl ? cacheConnection(config.redisUrl) : null;
+const { app, sessions } = createApp({ pool, redis, config });
+const reminderJob =
+  config.redisUrl &&
+  startReminderJob({ redisUrl: config.redisUrl, reminders: createReminderService(pool, () => new Date()), fromHour: config.reminderHour });
+if (!config.redisUrl) console.log('REDIS_URL is not set: reports are not cached and the daily reminder job is off.');
+
 const server = app.listen(config.port, (error) => {
   if (error) {
     console.error('Could not start the server:', error.message);
@@ -30,7 +39,12 @@ const cleanup = setInterval(
 
 function shutDown() {
   clearInterval(cleanup);
-  server.close(() => pool.end().then(() => process.exit(0)));
+  server.close(async () => {
+    await reminderJob?.stop();
+    redis?.disconnect();
+    await pool.end();
+    process.exit(0);
+  });
   setTimeout(() => process.exit(1), 10_000).unref(); // do not hang on a stuck connection
 }
 process.once('SIGTERM', shutDown);
