@@ -13,13 +13,23 @@ services:
       interval: 3s
       retries: 20
 
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: redis-cli ping
+      interval: 3s
+      retries: 20
+
   app:
     build: .
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgres://sweety:${POSTGRES_PASSWORD:-sweety}@db:5432/sweety
+      REDIS_URL: redis://redis:6379
       COOKIE_SECURE: 'false' # plain http on localhost only; leave this out behind HTTPS
     ports:
       - '127.0.0.1:4000:4000'
