@@ -58,7 +58,7 @@ export function RegisterPage() {
           {...form.field('password')}
         />
         <p className="field-hint">
-          Your days will follow the {timezone} time zone. You can change this later under Account.
+          Your days will follow the {timezone} time zone. You can change this later in Settings.
         </p>
         <button type="submit" className="button" disabled={form.submitting}>
           {form.submitting ? 'Creating account…' : 'Create account'}

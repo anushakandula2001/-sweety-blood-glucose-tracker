@@ -12,7 +12,7 @@ import { useGlucose } from '../hooks/useGlucose.js';
 import { addDays, formatDate, formatLongDate } from '../lib/dates.js';
 
 const TYPES = {
-  daily: { label: 'Daily', hint: 'That day.' },
+  daily: { label: 'Daily' },
   'month-to-date': { label: 'Month to date', hint: 'From the 1st of its month up to this date.' },
   monthly: { label: 'Monthly', hint: 'The whole month before the one of this date.' },
   range: { label: 'Custom range' },
