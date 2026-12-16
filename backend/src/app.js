@@ -18,22 +18,25 @@ import { createExperimentService } from './services/experiments.js';
 import { createLessonService } from './services/lessons.js';
 import { createMedicationService } from './services/medications.js';
 import { createReadingService } from './services/readings.js';
+import { createReportCache } from './services/reportCache.js';
 import { createSessionService } from './services/sessions.js';
 import { createUserService } from './services/users.js';
 import { createVisitService } from './services/visit.js';
 
 const FRONTEND = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
 
-/** Builds the Express app. `now` can be replaced in tests. */
-export function createApp({ pool, config, now = () => new Date() }) {
+/** Builds the Express app. `redis` is optional and only makes reports faster. `now` can be replaced in tests. */
+export function createApp({ pool, redis = null, config, now = () => new Date() }) {
   const sessions = createSessionService(pool, config);
   const limiters = createLimiters(config.rateLimits);
-  const readings = createReadingService(pool, now);
+  const reportCache = createReportCache(redis);
+  const readings = createReadingService(pool, now, reportCache.clear);
   const experiments = createExperimentService(pool, now, readings);
   const medications = createMedicationService(pool, now);
   const services = {
     users: createUserService(pool),
     readings,
+    reportCache,
     experiments,
     medications,
     lessons: createLessonService(now, readings, experiments),

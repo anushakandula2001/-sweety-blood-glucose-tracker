@@ -1,4 +1,3 @@
-import { withTransaction } from '../db.js';
 import { localDateTime, minutesBetween } from '../lib/dates.js';
 import { AppError, invalid, notFound } from '../lib/errors.js';
 import { nextSlot, SLOT_NAMES } from '../lib/slots.js';
@@ -136,8 +135,7 @@ export function createExperimentService(pool, now, readings) {
      * reading, but `started` is false: looking after yourself comes before the experiment.
      */
     async startTrial(user, id, { condition, ...check }) {
-      return withTransaction(pool, async (client) => {
-        await readings.lockUser(client, user.id);
+      return readings.changeReadings(user.id, async (client) => {
         const all = await list(user, { client });
         const experiment = all.find((item) => item.id === id);
         if (!experiment) throw notFound('Experiment not found.');
@@ -173,8 +171,7 @@ export function createExperimentService(pool, now, readings) {
     },
 
     async finishTrial(user, id, trialId, check) {
-      return withTransaction(pool, async (client) => {
-        await readings.lockUser(client, user.id);
+      return readings.changeReadings(user.id, async (client) => {
         const trial = (await get(user, id, client)).trials.find((item) => item.id === trialId);
         if (!trial) throw notFound('Try not found.');
         if (trial.after) throw new AppError(409, 'TRIAL_COMPLETE', 'This try already has its second check.');

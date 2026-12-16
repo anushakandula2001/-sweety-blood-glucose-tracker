@@ -7,12 +7,13 @@ try {
   if (error.code !== 'ENOENT') throw error; // .env is optional; real env vars always win
 }
 
-function integer(name, fallback, min) {
+function integer(name, fallback, min, max = Infinity) {
   const raw = process.env[name];
   if (raw === undefined || raw === '') return fallback;
   const value = Number(raw);
-  if (!Number.isInteger(value) || value < min) {
-    throw new Error(`${name} must be a whole number of at least ${min}, got "${raw}"`);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    const allowed = max === Infinity ? `of at least ${min}` : `from ${min} to ${max}`;
+    throw new Error(`${name} must be a whole number ${allowed}, got "${raw}"`);
   }
   return value;
 }
@@ -36,6 +37,8 @@ export function loadConfig() {
     databaseSsl: boolean('DATABASE_SSL', false),
     sessionDays: integer('SESSION_DAYS', 7, 1),
     cookieSecure: boolean('COOKIE_SECURE', production),
+    redisUrl: process.env.REDIS_URL || null, // optional: report cache and reminder job
+    reminderHour: integer('REMINDER_HOUR', 20, 0, 23),
     trustProxy: integer('TRUST_PROXY', 0, 0),
     rateLimits: true,
   };

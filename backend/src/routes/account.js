@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { changePasswordBody, deleteAccountBody, preferencesBody, profileBody } from '../lib/schemas.js';
 import { parse } from '../middleware/validate.js';
 
-export function accountRoutes({ users, sessions, limiters }) {
+export function accountRoutes({ users, sessions, reportCache, limiters }) {
   const router = Router();
 
   router.put('/profile', async (req, res) => {
@@ -21,6 +21,7 @@ export function accountRoutes({ users, sessions, limiters }) {
 
   router.delete('/', limiters.password, async (req, res) => {
     await users.deleteAccount(req.user.id, parse(deleteAccountBody, req.body));
+    await reportCache.clear(req.user.id);
     sessions.clearCookie(res);
     res.status(204).end();
   });

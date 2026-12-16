@@ -11,6 +11,7 @@
     "start": "node src/server.js",
     "migrate": "node src/migrate.js",
     "seed:demo": "node src/seed-demo.js",
+    "reminders": "node src/log-reminders.js",
     "test": "vitest run"
   },
   "dependencies": {

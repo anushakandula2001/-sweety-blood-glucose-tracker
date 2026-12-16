@@ -9,7 +9,8 @@ const COLUMNS = `id, reading_date AS date, to_char(reading_time, 'HH24:MI') AS t
   value_mgdl AS value, slot, notes, tags`;
 
 // Every query here filters on user_id: a reading owned by someone else looks like one that does not exist.
-export function createReadingService(pool, now) {
+// `onChange(userId)` runs after each committed change, to clear what was worked out from the old readings.
+export function createReadingService(pool, now, onChange = async () => {}) {
   function rejectFuture(user, { date, time }) {
     const latest = localDateTime(user.timezone, new Date(now().getTime() + CLOCK_TOLERANCE_MS));
     if (date > latest.date) throw invalid({ date: 'Date cannot be in the future.' });
@@ -25,6 +26,16 @@ export function createReadingService(pool, now) {
   async function lockUser(client, userId) {
     const { rowCount } = await client.query('SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE', [userId]);
     if (!rowCount) throw unauthenticated();
+  }
+
+  /** Runs `work` in a transaction that holds the patient's lock, then reports the change. */
+  async function changeReadings(userId, work) {
+    const result = await withTransaction(pool, async (client) => {
+      await lockUser(client, userId);
+      return work(client);
+    });
+    await onChange(userId);
+    return result;
   }
 
   /** Refuses a date and slot that are already in use, apart from the reading being edited. */
@@ -87,9 +98,9 @@ export function createReadingService(pool, now) {
       return rows[0];
     },
 
-    lockUser,
+    changeReadings,
 
-    /** Adds a reading inside the caller's transaction, which must already hold the user lock. */
+    /** Adds a reading inside the caller's transaction, started by changeReadings. */
     async insert(client, user, fields) {
       const input = { ...fields, time: fields.time ?? timeFor(user, fields) };
       rejectFuture(user, input);
@@ -108,15 +119,11 @@ export function createReadingService(pool, now) {
     },
 
     async create(user, input) {
-      return withTransaction(pool, async (client) => {
-        await lockUser(client, user.id);
-        return this.insert(client, user, input);
-      });
+      return changeReadings(user.id, (client) => this.insert(client, user, input));
     },
 
     async update(user, id, changes) {
-      return withTransaction(pool, async (client) => {
-        await lockUser(client, user.id);
+      return changeReadings(user.id, async (client) => {
         const { rows: existing } = await client.query(`SELECT ${COLUMNS} FROM readings WHERE id = $1 AND user_id = $2`, [id, user.id]);
         if (!existing[0]) throw notFound('Reading not found.');
         const input = { ...changes, time: changes.time ?? existing[0].time };
@@ -135,6 +142,7 @@ export function createReadingService(pool, now) {
     async remove(userId, id) {
       const { rowCount } = await pool.query('DELETE FROM readings WHERE id = $1 AND user_id = $2', [id, userId]);
       if (!rowCount) throw notFound('Reading not found.');
+      await onChange(userId);
     },
   };
 }

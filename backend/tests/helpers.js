@@ -20,9 +20,10 @@ export async function createTestPool() {
 
 export const reset = (pool) => pool.query('TRUNCATE users CASCADE');
 
-export function createTestApp(pool, { config, now = () => NOW } = {}) {
+export function createTestApp(pool, { config, redis, now = () => NOW } = {}) {
   return createApp({
     pool,
+    redis,
     now,
     config: { sessionDays: 7, cookieSecure: false, trustProxy: 0, rateLimits: false, ...config },
   }).app;
