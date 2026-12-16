@@ -14,9 +14,9 @@ import { useNow } from '../hooks/useNow.js';
 import { addDays, formatDate, formatLongDate } from '../lib/dates.js';
 
 const TYPES = {
-  daily: { label: 'Daily', dateLabel: 'Day' },
-  'month-to-date': { label: 'Month to date', dateLabel: 'Up to and including' },
-  'previous-month': { label: 'Previous month' }, // always the month before the current one
+  daily: { label: 'Daily', hint: 'That day.' },
+  'month-to-date': { label: 'Month to date', hint: 'From the 1st of its month up to this date.' },
+  monthly: { label: 'Monthly', hint: 'The whole month before the one of this date.' },
   range: { label: 'Custom range' },
 };
 
@@ -93,7 +93,7 @@ function Report({ report }) {
               <CalendarRange aria-hidden="true" />
               {oneDay ? 'Through the day' : `Day by day (${summary.daysWithReadings} ${summary.daysWithReadings === 1 ? 'day' : 'days'} with readings)`}
             </h3>
-            <GlucoseChart key={`${type}${from}${to}`} report={report} />
+            <GlucoseChart key={`${type}${from}${to}`} trend={!oneDay} report={report} />
           </section>
           <div className="report-tables">
             {!oneDay && (
@@ -123,12 +123,12 @@ export function ReportsPage() {
   const { date: today } = useNow();
   const [params, setParams] = useSearchParams();
   const type = Object.hasOwn(TYPES, params.get('type') ?? '') ? params.get('type') : 'daily';
-  const { dateLabel } = TYPES[type];
+  const { hint } = TYPES[type];
   const date = params.get('date') ?? '';
   const to = params.get('to') || today;
   const from = params.get('from') || addDays(today, -13);
 
-  const query = new URLSearchParams(type === 'range' ? { from, to } : dateLabel && date ? { date } : {});
+  const query = new URLSearchParams(type === 'range' ? { from, to } : date ? { date } : {});
   const source = useApi(`/reports/${type}${query.size ? `?${query}` : ''}`, today);
   const change = (changes) =>
     setParams(Object.fromEntries(Object.entries({ type, ...changes }).filter(([, value]) => value)), { replace: true });
@@ -140,20 +140,18 @@ export function ReportsPage() {
         <Segments
           label="Report type"
           current={type}
-          options={Object.entries(TYPES).map(([value, { label }]) => ({ value, label, to: `/reports?type=${value}` }))}
+          options={Object.entries(TYPES).map(([value, { label }]) => ({ value, label, to: `/reports?type=${value}${date && value !== 'range' ? `&date=${date}` : ''}` }))}
         />
-        {type !== 'previous-month' && (
-          <div className="filters">
-            {dateLabel ? (
-              <Field label={dateLabel} type="date" max={today} value={date || today} onChange={(event) => change({ date: event.target.value })} />
-            ) : (
-              <>
-                <Field label="From" type="date" max={to} value={from} onChange={(event) => change({ from: event.target.value, to })} />
-                <Field label="To" type="date" min={from} max={today} value={to} onChange={(event) => change({ from, to: event.target.value })} />
-              </>
-            )}
-          </div>
-        )}
+        <div className="filters">
+          {type !== 'range' ? (
+            <Field label="Selected date" hint={hint} type="date" max={today} value={date || today} onChange={(event) => change({ date: event.target.value })} />
+          ) : (
+            <>
+              <Field label="From" type="date" max={to} value={from} onChange={(event) => change({ from: event.target.value, to })} />
+              <Field label="To" type="date" min={from} max={today} value={to} onChange={(event) => change({ from, to: event.target.value })} />
+            </>
+          )}
+        </div>
       </div>
       <Loadable source={source} height={600}>
         {({ report }) => <Report report={report} />}

@@ -3,7 +3,7 @@ import { useGlucose } from '../hooks/useGlucose.js';
 import { useTextScale } from '../hooks/useDeviceSetting.js';
 import { useWidth } from '../hooks/useWidth.js';
 import { addDays, daysBetween, daysInMonth, formatDate, formatTime, minutesOfDay } from '../lib/dates.js';
-import { contextLabel, MAX_PER_DAY, mmolToMgdl } from '../lib/glucose.js';
+import { slotLabel, MAX_PER_DAY, mmolToMgdl } from '../lib/glucose.js';
 import { placeLabels } from '../lib/labels.js';
 import { PointLabel } from './PointLabel.jsx';
 
@@ -21,7 +21,7 @@ function describeDay({ readings }, { show, unit, statusOf }) {
       title: formatTime(reading.time),
       text: show(reading.value),
       value: `${show(reading.value)} ${unit}`,
-      detail: contextLabel(reading.context),
+      detail: slotLabel(reading.slot),
       status: statusOf(reading.value),
     })),
     ticks: ['00:00', '06:00', '12:00', '18:00'].map((time) => ({ x: minutesOfDay(time) / 1440, label: formatTime(time) })),
@@ -33,7 +33,7 @@ function describeDay({ readings }, { show, unit, statusOf }) {
 
 /** One point per day from `from` to `to`. Month reports always show the whole month. */
 function describePeriod({ type, from, to, days }, { show, unit }, width) {
-  const monthly = type === 'month-to-date' || type === 'previous-month';
+  const monthly = type === 'month-to-date' || type === 'monthly';
   const slots = monthly ? daysInMonth(from) : daysBetween(from, to) + 1;
   const position = (index) => (index + 0.5) / slots;
   const step = Math.max(1, Math.ceil(slots / (width < 480 ? 3 : 5)));
@@ -62,16 +62,9 @@ function describePeriod({ type, from, to, days }, { show, unit }, width) {
   };
 }
 
-/** Lines that join consecutive days, so a gap in the records stays visible as a gap. */
-function runsOf(points) {
-  const runs = [];
-  for (const point of points) {
-    const run = runs.at(-1);
-    if (run && point.index === run.at(-1).index + 1) run.push(point);
-    else runs.push([point]);
-  }
-  return runs.filter((run) => run.length > 1);
-}
+/** Pieces of the line from day to day. A piece across days without readings is dashed, so that the gap stays visible. */
+const linesOf = (points) =>
+  points.slice(1).map((point, index) => ({ from: points[index], to: point, gap: point.index > points[index].index + 1 }));
 
 /** Draws a report. Every value here is also available as text outside the chart. */
 export function GlucoseChart({ report, trend = false }) {
@@ -195,8 +188,8 @@ export function GlucoseChart({ report, trend = false }) {
               ),
           )}
           {trend &&
-            runsOf(points).map((run) => (
-              <polyline key={run[0].key} className="chart-line" points={run.map((point) => `${toX(point.x)},${toY(point.middle)}`).join(' ')} />
+            linesOf(points).map(({ from, to, gap }) => (
+              <line key={to.key} className={`chart-line ${gap ? 'chart-line-gap' : ''}`} x1={toX(from.x)} y1={toY(from.middle)} x2={toX(to.x)} y2={toY(to.middle)} />
             ))}
           {points.map((point) => (
             <circle key={point.key} className={`chart-dot ${point.status ? `status-${point.status}` : ''}`} cx={toX(point.x)} cy={toY(point.middle)} r={point === selected ? radius + 2 : radius} />
@@ -220,7 +213,7 @@ export function GlucoseChart({ report, trend = false }) {
         )}
       </div>
       <figcaption>
-        {caption} The shaded band is the target range, {targetText} {unit}.
+        {caption} {trend && points.length > 1 && 'The line joins the averages, and is dashed across days without readings. '}The shaded band is the target range, {targetText} {unit}.
       </figcaption>
     </figure>
   );
