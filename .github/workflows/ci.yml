@@ -1,0 +1,30 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: sweety
+          POSTGRES_PASSWORD: sweety
+          POSTGRES_DB: sweety_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U sweety -d sweety_test" --health-interval 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://sweety:sweety@localhost:5432/sweety_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: npm ci && npm --prefix backend ci && npm --prefix frontend ci
+      - run: npm run lint
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: docker build .
