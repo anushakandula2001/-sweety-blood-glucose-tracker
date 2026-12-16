@@ -1,9 +1,11 @@
-// Creates a demo account with three months of invented readings and two experiments, replacing any earlier one.
+// Creates a demo patient with three months of invented readings, and a demo doctor who can read the reports.
+// Earlier demo accounts are replaced.
 import { loadConfig } from './config.js';
 import { createPool } from './db.js';
 import { addDays, localDateTime } from './lib/dates.js';
 import { SLOTS, USUAL_TIMES } from './lib/slots.js';
 import { migrate } from './migrate.js';
+import { createDoctorService } from './services/doctors.js';
 import { createExperimentService } from './services/experiments.js';
 import { createMedicationService } from './services/medications.js';
 import { createReadingService } from './services/readings.js';
@@ -11,6 +13,7 @@ import { createUserService } from './services/users.js';
 import { createVisitService } from './services/visit.js';
 
 const EMAIL = 'demo@sweety.example';
+const DOCTOR_EMAIL = 'doctor@sweety.example';
 const PASSWORD = 'sweety demo account';
 const DAYS = 100;
 const PLAN = SLOTS.map((slot) => ({ slot, time: USUAL_TIMES[slot] }));
@@ -44,7 +47,7 @@ try {
   await migrate(pool);
   const users = createUserService(pool);
   const readings = createReadingService(pool, now);
-  await pool.query('DELETE FROM users WHERE lower(email) = $1', [EMAIL]);
+  await pool.query('DELETE FROM users WHERE lower(email) = ANY ($1)', [[EMAIL, DOCTOR_EMAIL]]);
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const { id } = await users.register({ fullName: 'Maya Demo', email: EMAIL, password: PASSWORD, timezone });
   const user = await users.updatePreferences(id, { unit: 'mg/dL', targetLow: 70, targetHigh: 180, plan: PLAN });
@@ -97,7 +100,10 @@ try {
   }
   await createVisitService(pool, now, {}).addQuestion(id, 'Why am I often high after dinner?');
 
-  console.log(`Demo account ready with ${count} readings.\n  Email:    ${EMAIL}\n  Password: ${PASSWORD}`);
+  await users.register({ fullName: 'Dr Arjun Demo', email: DOCTOR_EMAIL, password: PASSWORD, timezone, role: 'doctor' });
+  await createDoctorService(pool).assign(id, DOCTOR_EMAIL);
+
+  console.log(`Demo accounts ready, with ${count} readings.\n  Patient:  ${EMAIL}\n  Doctor:   ${DOCTOR_EMAIL}\n  Password: ${PASSWORD} (both)`);
 } catch (error) {
   console.error('Could not create the demo account:', error.message || error.code);
   process.exitCode = 1;

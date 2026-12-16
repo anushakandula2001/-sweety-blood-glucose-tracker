@@ -3,17 +3,19 @@ import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import helmet from 'helmet';
-import { notFound, unauthenticated } from './lib/errors.js';
+import { forbidden, notFound, unauthenticated } from './lib/errors.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { createLimiters, requireAppHeader } from './middleware/security.js';
 import { accountRoutes } from './routes/account.js';
 import { authRoutes } from './routes/auth.js';
+import { doctorRoutes, myDoctorRoutes } from './routes/doctor.js';
 import { experimentRoutes } from './routes/experiments.js';
 import { insightRoutes } from './routes/insights.js';
 import { medicationRoutes } from './routes/medications.js';
 import { readingRoutes } from './routes/readings.js';
 import { reportRoutes } from './routes/reports.js';
 import { sharedRoutes, visitRoutes } from './routes/visit.js';
+import { createDoctorService } from './services/doctors.js';
 import { createExperimentService } from './services/experiments.js';
 import { createLessonService } from './services/lessons.js';
 import { createMedicationService } from './services/medications.js';
@@ -35,6 +37,7 @@ export function createApp({ pool, redis = null, config, now = () => new Date() }
   const medications = createMedicationService(pool, now);
   const services = {
     users: createUserService(pool),
+    doctors: createDoctorService(pool),
     readings,
     reportCache,
     experiments,
@@ -50,6 +53,8 @@ export function createApp({ pool, redis = null, config, now = () => new Date() }
     req.user = await sessions.findUser(req);
     next(req.user ? undefined : unauthenticated());
   }
+  const requireRole = (role) => (req, res, next) => next(req.user.role === role ? undefined : forbidden(`This is only for ${role} accounts.`));
+  const patientOnly = [requireUser, requireRole('patient')];
 
   const app = express();
   app.set('trust proxy', config.trustProxy);
@@ -74,13 +79,15 @@ export function createApp({ pool, redis = null, config, now = () => new Date() }
   });
   api.use(limiters.api, requireAppHeader, express.json({ limit: '10kb' }), cookieParser());
   api.use('/auth', authRoutes({ ...services, requireUser }));
+  api.use('/account/doctors', patientOnly, myDoctorRoutes(services));
   api.use('/account', requireUser, accountRoutes(services));
-  api.use('/readings', requireUser, readingRoutes(services));
-  api.use('/insights', requireUser, insightRoutes(services));
-  api.use('/reports', requireUser, reportRoutes(services));
-  api.use('/experiments', requireUser, experimentRoutes(services));
-  api.use('/medications', requireUser, medicationRoutes(services));
-  api.use('/visit', requireUser, visitRoutes(services));
+  api.use('/readings', patientOnly, readingRoutes(services));
+  api.use('/insights', patientOnly, insightRoutes(services));
+  api.use('/reports', patientOnly, reportRoutes(services));
+  api.use('/experiments', patientOnly, experimentRoutes(services));
+  api.use('/medications', patientOnly, medicationRoutes(services));
+  api.use('/visit', patientOnly, visitRoutes(services));
+  api.use('/doctor', requireUser, requireRole('doctor'), doctorRoutes(services));
   api.use('/shared', limiters.shared, sharedRoutes(services)); // the link is the key, so no login
   api.use((req, res, next) => next(notFound('This API endpoint does not exist.')));
   app.use('/api', api);

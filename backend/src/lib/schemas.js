@@ -35,10 +35,12 @@ const date = z.iso
   .date('Enter a valid date (YYYY-MM-DD).')
   .refine((value) => value >= '2000-01-01', 'Enter a date from 2000 onwards.');
 
-export const registerBody = z.strictObject({ fullName, email, password: newPassword, timezone });
+const role = z.enum(['patient', 'doctor'], { error: 'Choose patient or doctor.' });
+export const registerBody = z.strictObject({ fullName, email, password: newPassword, timezone, role: role.default('patient') });
 export const loginBody = z.strictObject({ email, password: existingPassword });
 export const profileBody = z.strictObject({ fullName, timezone });
 export const changePasswordBody = z.strictObject({ currentPassword: existingPassword, newPassword });
+export const doctorBody = z.strictObject({ email });
 export const deleteAccountBody = z.strictObject({ password: existingPassword });
 
 const time = z.string({ error: 'Enter a time.' }).regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a valid time (HH:MM).');
