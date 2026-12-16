@@ -1,0 +1,28 @@
+# The whole app on http://localhost:4000, for trying it out locally.
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: sweety
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sweety}
+      POSTGRES_DB: sweety
+    volumes:
+      - sweety-data:/var/lib/postgresql
+    healthcheck:
+      test: pg_isready -U sweety -d sweety
+      interval: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://sweety:${POSTGRES_PASSWORD:-sweety}@db:5432/sweety
+      COOKIE_SECURE: 'false' # plain http on localhost only; leave this out behind HTTPS
+    ports:
+      - '127.0.0.1:4000:4000'
+
+volumes:
+  sweety-data:
