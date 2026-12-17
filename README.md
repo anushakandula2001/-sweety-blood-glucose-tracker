@@ -83,7 +83,13 @@ npm run test:e2e    # the whole app in a real browser (first: npx playwright ins
 docker compose up --build
 ```
 
-starts PostgreSQL, Redis and the app on <http://localhost:4000>. These files have not been run yet (see Notes).
+starts PostgreSQL, Redis and the app on <http://localhost:4000>. To add the demo accounts, run this while it is up:
+
+```sh
+docker compose exec -e NODE_ENV=development app npm run seed:demo
+```
+
+`docker compose down` stops it and keeps the data.
 
 ### All commands
 
@@ -266,5 +272,4 @@ HTTPS and set:
 - Rate limits in Redis: they are counted per server process now.
 - Translations, above all of the safety messages, by a qualified translator.
 
-**Not verified:** the Docker files have not been run yet. Voice entry, reading aloud and installing on the
-home screen have not been tried on a real phone. Installing and offline use need HTTPS (or `localhost`) and the production build.
+**Not verified:** voice entry, reading aloud and installing on the home screen have not been tried on a real phone. Installing and offline use need HTTPS (or `localhost`) and the production build.
