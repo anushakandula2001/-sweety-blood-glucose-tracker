@@ -23,6 +23,7 @@ export default defineConfig({
   webServer: {
     command: 'node backend/src/server.js',
     url: `http://localhost:${PORT}/api/health`,
-    env: { DATABASE_URL: process.env.TEST_DATABASE_URL, PORT: String(PORT), NODE_ENV: 'test' },
+    // All tests share one address, and together they make more requests a minute than one patient may.
+    env: { DATABASE_URL: process.env.TEST_DATABASE_URL, PORT: String(PORT), NODE_ENV: 'test', RATE_LIMITS: 'false' },
   },
 });

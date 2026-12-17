@@ -40,6 +40,6 @@ export function loadConfig() {
     redisUrl: process.env.REDIS_URL || null, // optional: report cache and reminder job
     reminderHour: integer('REMINDER_HOUR', 20, 0, 23),
     trustProxy: integer('TRUST_PROXY', 0, 0),
-    rateLimits: true,
+    rateLimits: production || boolean('RATE_LIMITS', true), // always on in production
   };
 }

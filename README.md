@@ -266,5 +266,5 @@ HTTPS and set:
 - Rate limits in Redis: they are counted per server process now.
 - Translations, above all of the safety messages, by a qualified translator.
 
-**Not verified:** the Docker files and the CI workflow have not been run yet. Voice entry, reading aloud and installing on the
+**Not verified:** the Docker files have not been run yet. Voice entry, reading aloud and installing on the
 home screen have not been tried on a real phone. Installing and offline use need HTTPS (or `localhost`) and the production build.
